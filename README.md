@@ -24,6 +24,7 @@ Drive a tiny remote-control car (or run around as a dog or a cat) on a two-build
 - **My look.** Open your own desk and choose **This is me** to pick your creature and its coat, or the plain seated person (shirt, face and hands color, headwear, extras). With sample people (like on this page) your look is saved in your browser only.
 - **Real sounds.** The car's motor, horn, the dog's barks and the cat's meows are CC0 recordings (credits in `src/assets/sounds/CREDITS.md`); the motor's pitch follows your speed.
 - **Driving.** Drift (Space), boost (Shift), ramps, pushable chairs, a Mailbot, and chase, bumper, high and top-down cameras.
+- **Loose props you can crash into.** Every floor has 20 to 40 of them: stacks of cardboard boxes along the walls, recycling bins, wet-floor cones, spare water-cooler bottles by the fridge and paper reams by the printers. Drive into them and they tumble, roll and land with a thud (real rigid-body physics from [Rapier](https://rapier.rs/), loaded after the page is up). They are back in place when you come back to the floor. Where the physics engine can't load, the props simply stay put.
 - **Setup.** Load seating from a facilities CSV, then edit each floor: load a PNG, JPG or PDF plan and set its scale, trace rooms, import CAD walls (DXF), draw team areas, or place desks from facilities X/Y coordinates.
 
 On this public page, setup changes and imported files stay in your browser tab and are gone on reload. Nothing is uploaded.
@@ -73,8 +74,9 @@ node src/tests/campus.test.js
 node src/tests/editor.test.js
 node src/tests/people.test.js
 node src/tests/skills.test.js
+node src/tests/props.test.js
 ```
 
 `src/SPEC.md` describes the data formats: the floor layout spec, the floor model, the routing API, and how importing works.
 
-Built with [three.js](https://threejs.org/) r165. Furniture from Kenney's [Furniture Kit](https://kenney.nl/assets/furniture-kit) (CC0). The car, dog, cat and lab props are built in Blender by scripts in `src/blender/`; `src/tools/pack_kit.py` packs the models into the page.
+Built with [three.js](https://threejs.org/) r165 and the [Rapier](https://rapier.rs/) physics engine (`@dimforge/rapier3d-compat` 0.21.0, Apache-2.0, fetched from jsDelivr when the page is running). Furniture from Kenney's [Furniture Kit](https://kenney.nl/assets/furniture-kit) (CC0). The car, dog, cat and lab props are built in Blender by scripts in `src/blender/`; `src/tools/pack_kit.py` packs the models into the page.

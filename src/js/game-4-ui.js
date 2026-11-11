@@ -1168,6 +1168,7 @@ function frame(now){
   chairsStep(dt);figFrame(dt);figCommit();
   syncCar(me,dt,false);syncCar(bot,dt,false);if(bot.vis)bot.vis.g.visible=BOTPATH.length>0;
   remoteFrame(dt,now);
+  PHYS.frame(dt);
   if(mode==="walk"&&!fly&&!trans)walkFrame(dt);
   runFrame(dt);raceFrame(dt);routeFrame(dt,now);elevFrame();doorFrame();
   chevOff+=dt*1.4;if(route||race)routeVisuals();

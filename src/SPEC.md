@@ -18,7 +18,9 @@ Files (all under `v4/`):
 | `js/nav.js` | `NAV` | agent | nothing |
 | `js/importers.js` | `IMPORT` | agent | nothing (pdf.js passed in at call time) |
 | `js/editor.js` | `EDITOR` | agent | nothing at load; gets helpers via `open(opts)` |
+| `js/props.js` | `PROPS` | agent | nothing (section 10) |
 | `js/game.js` | — | main | everything above + THREE |
+| `js/game-2e-physics.js` | `PHYS` | agent | the game scope, `PROPS`, Rapier (lazy, optional; section 10) |
 
 ## Module rules (all modules)
 * Exactly one top-level declaration: `const NAME=(()=>{ ... return { ... }; })();` — no `import`/`export`/`require`, no other globals,
@@ -204,6 +206,45 @@ PEOPLE.resolve(claims, locateFn, nameMatch) -> { winners: Map key -> claim, stat
 Claims: db doc `looks/<uid>` = `{ w, desk, name, look, at }`, one per viewer. Rules: `looks` read view / write admin (editors can
 remove a claim), `looks/{self}` read view / write interact. Two claims on one person: the claimant whose own profile name matches the
 seating name wins, then the earliest `at`. With sample people, or no db, your claim lives in localStorage `rc-mylook` (this browser only).
+
+## 10. Loose props and live physics  (`PROPS` in `js/props.js`, pure; `PHYS` in `js/game-2e-physics.js`, game)
+`PROPS` follows the module rules above (no THREE, no DOM, seeded randomness) and is tested by `tests/props.test.js`.
+```js
+PROPS.KINDS -> { box, boxS, ream, bin, bottle, cone }   // each { h, m (kg), and w,d (box-like) or r (round) }, meters
+PROPS.plan(model, key, free) -> [{ kind, x, y, z, a, g }]   // 20 to 40 props, the same for the same floor key and model
+   free(x, z, r) -> bool: true when a circle of radius r touches no wall, post or furniture (the game asks its collider grid and spotFree)
+   y = height of the prop's center (stacked props rest on the ones below), a = yaw (three's rotation.y), g = stack/cluster number
+   Paper reams and a bin by each printer, water bottles by the fridge, a bin by the kitchen counter, cones outside restrooms and
+   the kitchen, box stacks along `ext`/`int` walls. Kept clear of the spawn point, elevator and exit pads, the coffee pickup,
+   ramps, route end points (`dests`) and chairs.
+PROPS.ticks(clock = { acc }, dt, step, max) -> steps to run now   // fixed-step accumulator; time beyond `max` steps is dropped
+PROPS.span(gridCollider, wallH) -> { y0, y1 } | null              // height of a game grid collider in the physics world
+```
+`PHYS` is part of the game scope (it uses `mat`/`IG`/`crMerge`, the collider grid, `chairs`, `me`, `bot`, `remotes`):
+```js
+PHYS.floor()            // called at the end of loadColliders: a world was (re)entered, its props start over
+PHYS.clear()            // called by clearRoot: forget the instanced meshes (clearRoot disposed them)
+PHYS.build()            // called at the end of buildWorld: plan (if the floor is new), build one instanced mesh per prop kind
+PHYS.frame(dt)          // called once per frame() after remoteFrame: fixed 60 Hz steps, at most 3 per frame
+PHYS.burst(x, y, z, kind = "card" | "paper" | "confetti") -> 6 | 0   // six pieces fly up, tumble and are gone after 3 s; 0 (and nothing
+                                                                     // happens) while the engine isn't running. At most 48 pieces live.
+PHYS.blast(x, z, r, v = 3) -> n      // push every prop within r meters outward at up to v m/s; 0 without the engine
+PHYS.track(car) / PHYS.untrack(car)  // extra car-like objects { x, y, z, h, kind } that should shove props (bots of a new mode)
+PHYS.ready, PHYS.state ("idle" | "wait" | "loading" | "ready" | "failed"), PHYS.error, PHYS.props, PHYS.stats, PHYS.idle
+```
+* The engine is `@dimforge/rapier3d-compat` at an exact version (`PHYS.VER`), fetched with a dynamic `import()` from jsDelivr 350 ms after
+  the first frame. If the import or the WebAssembly start-up fails (offline, a blocked CDN, a content security policy without
+  WebAssembly), `PHYS.state` becomes `"failed"`, one `console.info` line says so, and the props stay where they are as scenery:
+  nothing collides with them. `#nophys` in the page address turns the engine off on purpose.
+* One physics world per entered floor (and one, without props, for the outside): the floor, every collider of the game's grid that
+  blocks cars (mask 1) or is a surface (mask 8) as a fixed box or cylinder (desk legs under 6 cm are left out), ramps as a small
+  triangle mesh from `groundY`, props as dynamic bodies, chairs and every car (me, the Mailbot, coworkers on this floor,
+  `PHYS.track`ed ones) as kinematic bodies that follow the game's own positions. **Props never push back**: `carStep`, the chairs'
+  physics and the collider grid are untouched, so races and routes behave the same with or without the engine.
+* Props are local to each browser: coworkers do not see your knocked-over boxes. A style change keeps them where they lie;
+  entering the floor again (or any other) puts them back.
+* Cost: nothing is stepped while every prop rests and no car or rolling chair is within 1.8 m of one. Only bodies that moved
+  get their instance matrix rewritten.
 
 ## UI tokens (for EDITOR, which draws its own DOM)
 CSS variables on :root that follow the current theme: `--ground --ink --muted --glass --glass2 --line --accent --on-accent --chip --btn`,
