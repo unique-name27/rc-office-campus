@@ -301,6 +301,7 @@ function setMode(m){
   setHelp();updateLookCard(true);renderStart();
 }
 function flyTo(m,dur){
+  if(mapOpen)closeMap("go");
   audio();if(m==="walk"&&mode==="drive"){const rx=Math.cos(me.h),rz=-Math.sin(me.h);walker.x=clamp(me.x+rx*.7,-PW/2+1,PW/2-1);walker.z=clamp(me.z+rz*.7,-PD/2+1,PD/2-1);walker.yaw=me.h;walker.pitch=-.15;if(walkBlocked(walker.x,walker.z)){outer:for(const r of[1.2,1.8,2.6,3.6,5])for(let a=0;a<16;a++){const x=clamp(me.x+Math.cos(a*Math.PI/8)*r,-PW/2+1,PW/2-1),z=clamp(me.z+Math.sin(a*Math.PI/8)*r,-PD/2+1,PD/2-1);if(!walkBlocked(x,z)){walker.x=x;walker.z=z;break outer}}}}
   if(m==="drive"&&mode==="walk"){spawnNear(walker.x,walker.z,walker.yaw)}
   if(m==="drive")me.camH=me.h;
@@ -341,7 +342,7 @@ function camFrame(dt,now){
     camera.fov=lerp(fly.f0,fovFor(fly.to),e);
     if(t>=1){fly=null;document.body.dataset.fly="0";if(mode==="drive"&&!camHintShown){camHintShown=true;toast(document.body.classList.contains("touch")?(camMode==="top"?"Push the stick the way you want to go. ":"Steer with the stick, press Go to drive. ")+SKILL_TOUCH[me.kind]:me.kind==="car"?"W A S D to drive · hold Space through a turn for a turbo · Shift boost · J jump":me.kind==="dog"?"W A S D to run · Space jump · Shift sprint · H big woof pushes chairs":"W A S D to run · Space jump, again (or keep holding) to double jump · Shift sprint")}}
   }else if(mode==="overview"){
-    if(!REDUCED&&now-ov.lastUser>6000)ov.a+=dt*.035;
+    if(!REDUCED&&now-ov.lastUser>6000&&!(route&&curLeg()))ov.a+=dt*.035; // (a route stays north-up, like the map)
     ovPose(_PP,_LL);const k=1-Math.exp(-dt*6);camPos.lerp(_PP,k);camLook.lerp(_LL,k);camera.fov+=(fovFor("overview")-camera.fov)*k;
   }else if(mode==="walk"){
     walkPose(camPos,camLook);camera.fov+=(70-camera.fov)*Math.min(1,dt*6);
@@ -467,15 +468,21 @@ function setTarget(dest){
   if(target){resolveTarget();if(target.kind==="desk"&&target.w===WKEY&&target.di>=0&&deskG&&deskInst[target.di]>=0)deskG.paint(deskInst[target.di],S.acc)}
   if(deskG)deskG.commit();$("clear").hidden=!target;
 }
-function routeTo(dest,quiet){
+// from: where the route starts {w,x,z,a (heading or null),label} (the directions map's From). Without it: where you are; in the
+// overview (where there is no "you") the start the route already had, else this floor's spawn.
+function routeTo(dest,quiet,from){
   setTarget(dest);
-  let plan=null;try{plan=NAV.plan(navWorld(),curPos(),{w:dest.w,x:dest.x,z:dest.z,name:dest.name})}catch(e){console.error(e)}
+  let start=from||(mode==="overview"&&route&&route.from)||null;
+  if(!start){const p=curPos();start={w:p.w,x:p.x,z:p.z,a:mode==="drive"?me.h:mode==="walk"?walker.yaw:null,label:""}}
+  let plan=null;try{plan=NAV.plan(navWorld(),start,{w:dest.w,x:dest.x,z:dest.z,name:dest.name})}catch(e){console.error(e)}
   if(!plan||!plan.legs||!plan.legs.length){route=null;routeVisuals(true);if(!quiet)toast("Couldn't find a way to "+dest.name+" from here.");return false}
-  route={to:dest,plan,li:0,hint:0,offT:0,last:performance.now(),arrived:false};syncLeg();routeVisuals(true);
+  let guide=null;try{guide=GUIDE.build(plan,{model:k=>k==="campus"?extModel():modelFor(k),place:floorName,short:floorShort,to:dest,from:{label:start.label||"",a:isFinite(start.a)?start.a:null}})}catch(e){console.error(e)}
+  // pending: planned from a chosen start (the map, or in the overview) and not followed yet: Let's go starts it there
+  route={to:dest,from:start,plan,guide,li:0,hint:0,offT:0,last:performance.now(),arrived:false,said:0,pending:!!from||mode==="overview"};syncLeg();routeVisuals(true);
   if(!quiet){const fl=dest.w===WKEY?"":" · "+floorName(dest.w);toast(`Route to ${dest.name}${fl} · ${Math.round(plan.len)} m`)}
   return true;
 }
-function clearRoute(){route=null;setTarget(null);routeVisuals(true);statusKey=""}
+function clearRoute(){route=null;setTarget(null);routeVisuals(true);statusKey="";if(mode==="overview")ov.zoom=1}
 function syncLeg(){if(!route)return;const L=route.plan.legs;let i=route.li;if(!L[i]||L[i].w!==WKEY){const j=L.findIndex((l,k)=>k>=Math.min(route.li,L.length-1)&&l.w===WKEY);i=j>=0?j:L.findIndex(l=>l.w===WKEY)}if(i!==route.li){route.li=i;route.hint=0}}
 function curLeg(){if(!route)return null;const l=route.plan.legs[route.li];return l&&l.w===WKEY?l:null}
 function routeNextFloor(){const l=curLeg();if(!l||l.end.kind!=="elev")return null;const p=CAMPUS.parseKey(l.end.to||"");return p?p.f:null}
@@ -484,15 +491,18 @@ function routeFrame(dt,now){
   if(mode==="overview")return;
   if(!leg){if(route.arrived){route=null;routeVisuals(true);return}if(now-route.last>1500){route.last=now;routeTo(route.to,true)}return} // arrived, then left (onto its door pad): done, never replanned into "Head outside"
   const p=mode==="walk"?walker:me;let tr=null;try{tr=NAV.track(leg,p.x,p.z,route.hint)}catch(_){}
-  if(!tr)return;route.hint=tr.i;route.tr=tr;
+  if(!tr)return;route.hint=tr.i;route.tr=tr;route.pending=false;
   if(tr.off>2.6)route.offT+=dt;else route.offT=0;
   if(!route.arrived&&route.offT>1.1&&now-route.last>1500){route.last=now;route.offT=0;routeTo(route.to,true);return}
   if(leg.end.kind==="dest"){const e=leg.pts[leg.pts.length-1];if(Math.hypot(p.x-e[0],p.z-e[1])<1.4&&!route.arrived){route.arrived=true;SFX.chime();pop(e[0],1,e[1],"Arrived",S.acc);toast("You've arrived: "+route.to.name);const keep=route;setTimeout(()=>{if(route===keep){route=null;routeVisuals(true)}},2500)}}
 }
 let chevOff=0;
 function routeVisuals(force){
-  // chevrons along the active leg, a beacon at its end
+  // chevrons along the active leg, a beacon at its end; in the overview the leg as a ribbon instead (the arrows are specks there)
   const leg=race?{pts:race.pts,end:{kind:"dest"}}:curLeg();
+  const rib=mode==="overview"&&!race&&!!leg&&!!leg.pts&&leg.pts.length>1;
+  ribbonFor(rib?leg:null);
+  if(rib){chevMesh.count=0;const e=leg.pts[leg.pts.length-1];beacon.visible=true;beacon.position.set(e[0],0,e[1]);ribbonTags();return}
   if(!leg||!leg.pts||leg.pts.length<2){chevMesh.count=0;beacon.visible=!!(target&&target.w===WKEY&&!race);if(beacon.visible){beacon.position.set(target.x,0,target.z)}return}
   let pts=leg.pts;
   // while moving, start the arrows at your position and drop the part of the leg already behind you
@@ -502,6 +512,37 @@ function routeVisuals(force){
   for(let i=0;i<n;i++){const s=smp[i];_Q.setFromAxisAngle(YAX,s.a);const sc=WKIND==="campus"?1.6:1;_M.compose(_P.set(s.x,groundY(s.x,s.z)+.03,s.z),_Q,_S.set(sc,1,sc));chevMesh.setMatrixAt(i,_M)}
   chevMesh.count=n;chevMesh.instanceMatrix.needsUpdate=true;
   const e=leg.pts[leg.pts.length-1];beacon.visible=!race;beacon.position.set(e[0],0,e[1]);
+}
+
+// the overview's route ribbon: rebuilt only when the leg (or the world, or the look) changes
+let ribLeg=null,ribW="",ribAcc="",ribT=[];
+function ribbonFor(leg){
+  if(leg===ribLeg&&WKEY===ribW&&S.acc===ribAcc)return;
+  ribLeg=leg;ribW=WKEY;ribAcc=S.acc;
+  for(const t of ribT)disposeSprite(t.s);ribT=[];
+  const put=(m,w)=>{const old=m.geometry;let g=null;
+    if(leg){const R=GUIDE.ribbon(leg.pts,w);if(R){const n=R.pos.length/2,P=new Float32Array(n*3);for(let i=0;i<n;i++){const x=R.pos[2*i],z=R.pos[2*i+1];P[3*i]=x;P[3*i+1]=groundY(x,z)+.06;P[3*i+2]=z}
+      g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(P,3));g.setIndex(new THREE.BufferAttribute(R.idx,1))}}
+    if(g){m.geometry=g;m.visible=true;if(old&&old!==g)old.dispose()}else m.visible=false};
+  const camp=WKIND==="campus";put(ribMesh,camp?2.2:.8);put(ribCase,camp?2.8:1.1);
+  if(!leg||!route||!route.plan)return;
+  // labels at its start and its end: where you start (or come in), and the destination or the elevator / door you take
+  const L=route.plan.legs,li=L.indexOf(leg),G=route.guide,gl=G&&G.legs?G.legs.find(x=>x.li===li):null,last=gl&&gl.steps&&gl.steps.length?gl.steps[gl.steps.length-1]:null;
+  const prev=li>0?L[li-1].end.kind:"",f=route.from,cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
+  const st=li<=0?(f&&f.label?"Start · "+cap(String(f.label).replace(/^the /,"")):"Start"):prev==="elev"?"Out of the elevator":prev==="enter"?"In through the front door":prev==="exit"?"Out the front door":"Start";
+  const en=leg.end.kind==="dest"?(route.to&&route.to.name)||"Destination":(last&&last.short)||leg.end.label||"Next";
+  const a=leg.pts[0],b=leg.pts[leg.pts.length-1];
+  for(const[t,p,y]of[[st,a,1.1],[en,b,2.2]]){const s_=spriteFrom(textCanvas([t],{size:44,pad:16,stripe:S.acc}),.13,true);tags.add(s_);ribT.push({s:s_,x:p[0],y,z:p[1]})}
+}
+function ribbonTags(){for(const t of ribT)placeTag(t.s,t.x,groundY(t.x,t.z)+t.y,t.z)}
+// the overview framed on the route's leg in this world, north-up like the directions map
+function ovFrameRoute(){
+  const leg=curLeg();if(!leg||!leg.pts||!leg.pts.length)return;
+  let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;const add=(x,z)=>{if(!isFinite(x)||!isFinite(z))return;x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z)};
+  for(const p of leg.pts)add(p[0],p[1]);if(route&&route.to&&route.to.w===WKEY)add(route.to.x,route.to.z);if(!isFinite(x0))return;
+  ov.a=0;ov.e=1.3;ov.tx=(x0+x1)/2;ov.tz=(z0+z1)/2;
+  ov.zoom=clamp(Math.max((x1-x0+10)/(PW||1),(z1-z0+10)/(PD||1))*1.5,.4,1.1);ov.lastUser=performance.now(); // (zoom: room for the cards at the sides)
+  routeVisuals(true);
 }
 
 /* ---------- coffee run (per floor: kitchen -> 5 desks) ---------- */

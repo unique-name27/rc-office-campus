@@ -11,17 +11,19 @@ levels stay in the code unused.
 Today it is a single-floor RC-car game ("Floor 4 Walkthrough"). v4 turns it into a **San Jose campus: 2 buildings x 4 floors**
 with real coworkers loaded from facilities data, per-team desk arrangements, floor-plan import, routes and races.
 
-Files (all under `v4/`):
+Files (all under `src/`):
 
 | file | global | owner | depends on |
 |---|---|---|---|
 | `js/layout.js` | `LAYOUT` | agent | nothing |
 | `js/campus.js` | `CAMPUS` | agent | nothing at load; tests may use LAYOUT |
 | `js/nav.js` | `NAV` | agent | nothing |
+| `js/guide.js` | `GUIDE` | agent | nothing (section 6b: step-by-step directions for a NAV route) |
 | `js/importers.js` | `IMPORT` | agent | nothing (pdf.js passed in at call time) |
-| `js/editor.js` | `EDITOR` | agent | nothing at load; gets helpers via `open(opts)` |
+| `js/editor.js` | `EDITOR` | agent | nothing at load; gets helpers via `open(opts)`; `painter()` lends its floor drawing to the map |
 | `js/props.js` | `PROPS` | agent | nothing (section 10) |
-| `js/game.js` | — | main | everything above + THREE |
+| `js/game-*.js` | — | main | everything above + THREE (one shared scope, in build.py's GAME order) |
+| `js/game-3c-map.js` | — | main | the directions map (section 6b): `EDITOR.painter`, `GUIDE`, the game's models and routes |
 | `js/game-2f-physics.js` | `PHYS` | agent | the game scope, `PROPS`, Rapier (lazy, optional; section 10) |
 | `js/game-2d-fx.js` | `FX` | agent | the game scope, `FX_DATA` (`js/fx-data.js`, from `src/blender/fx_sim.py`; section 11) |
 | `js/game-2e-bake.js` | `BAKE` | agent | the game scope, `BAKES` (`js/bake-data.js`, from `src/tools/bake/`; section 11) |
@@ -32,7 +34,7 @@ Files (all under `v4/`):
 * Plain modern JS (ES2020), runs in Chrome/Safari/Firefox and in Node 24 (tests).
 * Deterministic: any randomness uses a seeded PRNG (mulberry32-style). Never `Math.random()` in LAYOUT/CAMPUS/NAV/IMPORT.
 * Never throw on bad input data (it comes from spreadsheets and other people's edits): clamp, skip, and report.
-* Tests: `v4/tests/<module>.test.js`, run with `node v4/tests/<module>.test.js` (use `node:assert`, no npm packages).
+* Tests: `src/tests/<module>.test.js`, run with `node src/tests/<module>.test.js` (use `node:assert`, no npm packages).
   Load modules with `require('./load')('nav.js','NAV')` (see tests/load.js). Keep test runtime < 10 s and single-threaded
   (the user's PC is unstable under heavy CPU load: no worker pools, no parallel test runners).
 
@@ -166,6 +168,37 @@ NAV.gates(pts, spacing = 10) -> [{ x, z, a }]                            // race
 NAV.sample(pts, spacing = 1.2, offset = 0) -> [{ x, z, a }]              // evenly spaced arrows along a path (for chevrons)
 ```
 
+## 6b. GUIDE  (`GUIDE`) and the directions map  (`js/guide.js` pure; `js/game-3c-map.js` game)
+```js
+GUIDE.build(plan, ctx) -> { len, mins, rides, legs: [{ li, w, place, short, len, from, a, steps }], steps, summary }
+   plan = NAV.plan(...);  ctx = { model(key) -> FloorModel | CampusModel ("campus"), place(key) -> "Building 1 · Floor 3",
+                                  short(key) -> "B1 · 3F", to: the Find entry {w,kind,id,di?,name,team?,sub?,x,z,a?}, from: { label, a | null } }
+   Step = { n (1..N over the whole trip), li (the plan leg), w, k: "start"|"turn"|"pass"|"elev"|"exit"|"enter"|"arrive"|"here",
+            side, deg (+ = right), head, at: [x,z], s (arc length along the leg = NAV.track().along), dist, distText,
+            lm: { kind, id, name } | null, text (a sentence), short (<= 32 chars: status line, 3D tags), sub }
+   Junk in: { len: 0, mins: 0, rides: 0, legs: [], steps: [], summary: "" }, never an exception.
+GUIDE.next(guide, li, along) -> Step | null      // what to show while following leg li: a start that asks for a turn first, then the
+                                                 // next step; the hand-over (elevator, door) or the arrival stays up to the leg's end
+GUIDE.ribbon(pts, width) -> { pos: Float32Array [x,z,...], idx: Uint16Array } | null   // flat triangles under a path (miter, then bevel)
+GUIDE.bounds(pts, pad, minSize), GUIDE.turn(d1, d2) -> deg, GUIDE.compass(dx, dz), GUIDE.distText(m), GUIDE.landmarks(model), GUIDE.K
+```
+* Sign rule: +x east = screen right, +z south = screen down, yaw a faces (-sin a, -cos a). For travel d1 then d2,
+  cross = d1x*d2z - d1z*d2x and `turn > 0` is a RIGHT turn (the y-up textbook rule flipped). North then east is a right turn.
+* Wording comes only from the models and the Find entry (room names, team areas, clusters of a team's desks, elevators, the kitchen,
+  the lobby, the front door, campus places): "Turn left at the Kitchen", "Take Elevator B up to Floor 3", "Sam Rivera's desk is on your
+  right". Bends closer than 2.5 m add up to one maneuver; smaller than 25° are dropped; the last 3 m fold into the arrival.
+
+The directions map (`#mapScr`, `game-3c-map.js`) is the page's first screen: the floor drawn by `EDITOR.painter` (no grid, no plan
+image, no zone subtitles), a Where-to combobox (the game's `whereSearch`), From (where you are, when opened from 3D; My desk; each
+building's entrance, standing where `goInside` puts you), the route on the plan (the leg of the floor on screen) with numbered steps,
+floor tabs per leg, and the steps listed by floor. It reads `modelFor(key)` / `extModel()` and never builds a 3D world; while it is
+open `frame()` only sends presence. `routeTo(dest, quiet, from)` takes the From as the route's start (kept as `route.from`, and reused
+by overview replans), and stores `route.guide`. Drive it / Walk it put the car (or you) at the start of leg 0, facing `from.a` (else
+along the route); See it in 3D opens the overview north-up (`ovFrameRoute`) with the leg as a ribbon over everything (`ribbonFor`; the
+meshes live in `fx`, outside `root`, so the bake never sees them). Keys: G opens it from 3D and goes back; on the map / search, [ ] the
+route's floors, + − 0 zoom, X clear, Esc closes a list or the place card (and the map, when it was opened from 3D). It opens at boot
+unless `location.hash` has `3d` (the bake tools use `rc.html#3d`) or localStorage `rc-start` is `"3d"` ("Open in 3D next time").
+
 ## 7. IMPORT  (`IMPORT`)
 ```js
 IMPORT.parseCSV(text) -> { header: [...], rows: [[...]], delimiter }     // BOM, quotes, "" escapes, CRLF, , ; or \t
@@ -193,6 +226,10 @@ EDITOR.open({
   onSave,                     // (spec, {note}?) -> Promise   (resolve => editor closes; reject(Error) => show message, stay open)
   onClose                     // () -> void
 }) -> { close() }
+EDITOR.painter(ctx2d, S, env) -> { toS, toW, colors, paint(C, flags), seed(model), tcol, drawLabels, fitText, rotRect, segPath }
+   // the editor's floor drawing without its editing overlay (the directions map). S = { spec (normalized), model, view: { cx, cz, s },
+   // W, H, dpr } is the caller's and is read on every call; env = { root (CSS variables), win, teams, images }. The caller sets
+   // ctx.setTransform(dpr,0,0,dpr,0,0); flags { grid, plan, zoneSub, emptyZone } default true.
 ```
 Suggestions (game side, `game-4-ui.js`): a coworker who can't set up the page opens a floor in suggest mode ("Suggest a change to this
 floor" on the start card). Stored under their own `suggestions/<uid>` (rules: `suggestions` read/write admin, `suggestions/{self}`

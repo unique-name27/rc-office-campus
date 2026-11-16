@@ -44,7 +44,7 @@ const send = (method, params = {}) => new Promise(r => { const i = ++id; pending
 const evalJS = async expr => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 600)); return r.result.result.value };
 try {
   await connect(); await send('Runtime.enable'); await send('Page.enable');
-  await send('Page.navigate', { url: `http://127.0.0.1:${HTTP}/rc.html` });
+  await send('Page.navigate', { url: `http://127.0.0.1:${HTTP}/rc.html#3d` }); // #3d: open in 3D, not on the directions map
   let ok = false; for (let i = 0; i < 160; i++) { await sleep(250); try { if (await evalJS('!!(window.__rc&&window.__rc.WM)')) { ok = true; break } } catch (_) {} }
   if (!ok) throw new Error('the game never started');
   await evalJS('__rc.applyStyle(0)');

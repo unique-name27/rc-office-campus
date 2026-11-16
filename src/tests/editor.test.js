@@ -624,5 +624,101 @@ if (IMPORT && typeof IMPORT.parseDXF === 'function' && typeof IMPORT.similarity 
   });
 } else { skip += 2; console.log('skip: importers.js not loadable, IMPORT cross-checks skipped'); }
 
+// ---------------------------------------------------------------- painter (the floor drawing the directions map shares)
+{
+  const LAYOUT = load('layout.js', 'LAYOUT'), CAMPUS = load('campus.js', 'CAMPUS');
+  const D = CAMPUS.demo(LAYOUT), KEY = 'B1-1', TEAMS = D.campus.teams;
+  const TOKENS = { '--ground': '#EEF0EA', '--ink': '#1F2421', '--muted': '#5D655F', '--line': 'rgba(31,36,33,.14)', '--accent': '#E4572E',
+    '--btn': '#fff', '--display': 'system-ui,sans-serif', '--mono': 'monospace' };
+  const winOf = tok => ({ getComputedStyle: () => ({ getPropertyValue: n => tok[n] || '' }) });
+  // a recording 2D context: path points, rects and text are logged, stroke() calls counted, measureText is cw px a character
+  // (6 unless a test changes it), everything else is a no-op
+  let log = null, cw = 6;
+  const pts = (...a) => { for (const v of a) log.pts.push(v); };
+  const FNS = { moveTo: pts, lineTo: pts, arc: (x, y, r) => pts(x, y, r), rect: pts,
+    fillRect: (...a) => { log.fills.push(a); pts(...a); }, strokeRect: (...a) => { log.rects.push(a); pts(...a); }, stroke: () => { log.strokes++; },
+    fillText: (t, x, y) => { log.text.push(t); pts(x, y); }, strokeText: (t, x, y) => { pts(x, y); },
+    measureText: t => { log.measured++; return { width: String(t).length * cw }; } };
+  const fakeCtx = () => new Proxy({ font: '10px sans-serif' }, { get: (o, k) => k in o ? o[k] : k in FNS ? FNS[k] : () => {} });
+  const newLog = () => (log = { pts: [], text: [], fills: [], rects: [], strokes: 0, measured: 0 });
+  const hadPath2D = 'Path2D' in globalThis, oldPath2D = globalThis.Path2D;
+  globalThis.Path2D = class { moveTo(...a) { pts(...a); } lineTo(...a) { pts(...a); } arc(x, y, r) { pts(x, y, r); } closePath() {} };
+  // the demo floor plus a team area with no team, one on its team's default arrangement, and a traced plan that hasn't loaded
+  const raw = JSON.parse(JSON.stringify(D.floors[KEY]));
+  raw.zones = [{ id: 'z1', team: '', x: -12, z: 6, w: 10, d: 8 }, { id: 'z2', team: 'Validation', x: 8, z: 6, w: 10, d: 8 }];
+  raw.plan = { asset: 'a'.repeat(32), x: -21, z: -15, w: 42, d: 30, opacity: .5 };
+  const spec = T.normalize(raw, { key: KEY }).spec, model = LAYOUT.build(JSON.parse(JSON.stringify(spec)), D.rosters[KEY], TEAMS);
+  const newS = () => ({ spec, model, view: { cx: 0, cz: 0, s: 40 }, W: 1800, H: 1300, dpr: 1 });
+  const painterOf = (S, tok) => EDITOR.painter(fakeCtx(), S, { root: {}, win: winOf(tok || TOKENS), teams: TEAMS, images: new Map() });
+  function paint(P, flags) { newLog(); P.paint(P.colors(), flags); return log; }
+  const named = model.desks.filter(d => d.person >= 0).map(d => T.shortName(model.people[d.person].name));
+
+  test('painter: a demo floor paints finite coordinates, room names and people', () => {
+    assert.equal(typeof EDITOR.painter, 'function');
+    const P = painterOf(newS()); P.seed(model);
+    const L = paint(P);
+    assert.ok(L.pts.length > 1000, 'drew ' + L.pts.length + ' numbers');
+    assert.ok(L.pts.every(Number.isFinite), 'every coordinate is finite');
+    for (const t of ['Silicon', 'Fab Café', 'Validation', 'No team yet', 'Entrance']) assert.ok(L.text.includes(t), 'draws ' + t);
+    assert.ok(L.text.some(t => /^Team default · /.test(t)), 'zone subtitle');
+    const shown = named.filter(n => L.text.includes(n));
+    assert.ok(named.length > 20 && shown.length >= named.length / 2, `${shown.length} of ${named.length} people named at 40 px/m`);
+  });
+  test('painter: flags drop the grid, plan, zone subtitle and "No team yet"', () => {
+    const P = painterOf(newS()); P.seed(model);
+    const all = paint(P), off = paint(P, { grid: false, plan: false, zoneSub: false, emptyZone: false });
+    assert.ok(!off.text.includes('No team yet') && !off.text.some(t => /Team default/.test(t)), 'no editor wording');
+    assert.ok(off.text.includes('Validation') && off.text.includes('Silicon'), 'team and room names stay');
+    assert.ok(off.pts.every(Number.isFinite));
+    // the grid is two strokes at 40 px/m (the 1 m pass and the 5 m pass); the unloaded plan is one dashed rect over its box
+    assert.equal(paint(P, { grid: false }).strokes, all.strokes - 2, 'grid:false drops both grid passes');
+    const PLAN = [-21 * 40 + 900, -15 * 40 + 650, 42 * 40, 30 * 40], planBox = L => L.rects.some(r => PLAN.every((v, i) => Math.abs(r[i] - v) < 1e-6));
+    assert.ok(planBox(all), 'the plan placeholder is drawn by default');
+    const noPlan = paint(P, { plan: false });
+    assert.ok(!planBox(noPlan), 'plan:false drops it');
+    assert.equal(noPlan.rects.length, all.rects.length - 1, 'and only it');
+    const none = paint(P, {});
+    assert.deepEqual([none.text, none.strokes, none.rects], [all.text, all.strokes, all.rects], 'missing flags mean true');
+  });
+  test('painter: label fits are not cached while web fonts load, and drop when the status changes (no paint() needed)', () => {
+    const fonts = { status: 'loading' }, win = Object.assign(winOf(TOKENS), { document: { fonts } });
+    const P = EDITOR.painter(fakeCtx(), newS(), { root: {}, win, teams: TEAMS, images: new Map() }), C = P.colors();
+    const label = [{ text: 'Germanium Lab', x: 0, y: 0, font: `700 12px ${C.display}`, color: C.ink, maxW: 60 }];
+    const draw = () => { newLog(); P.drawLabels(C, label); return log.text[0]; };
+    try {
+      cw = 6; assert.equal(draw(), 'Germanium…', 'the fallback font is wider');   // 13 x 6 = 78 > 60
+      cw = 4; fonts.status = 'loaded'; assert.equal(draw(), 'Germanium Lab', 'the loaded font fits; no stale fallback fit');
+      cw = 6; assert.equal(draw(), 'Germanium Lab', 'cached once loaded');
+      assert.equal(log.measured, 0, 'a cached fit measures nothing');
+      fonts.status = 'loading'; assert.equal(draw(), 'Germanium…', 'a new load drops the cache');
+      cw = 4; assert.equal(P.fitText('Germanium Lab', 60), 'Germanium Lab', 'fitText alone (the map pill) is not cached while loading');
+    } finally { cw = 6; }
+  });
+  test('painter: toS/toW round-trip and a replaced S.view is used by the next paint', () => {
+    const S = newS(), P = painterOf(S);
+    for (const p of [[0, 0], [12.5, -7.25], [-21, 15.1]]) nearPt(P.toW(...P.toS(...p)), p, 1e-9);
+    nearPt(P.toS(0, 0), [900, 650]);
+    paint(P); nearPt(log.fills[1], [-21 * 40 + 900, -spec.d / 2 * 40 + 650]);   // fills[0] is the ground, [1] the plate
+    S.view = { cx: 5, cz: -2, s: 20 };               // the editor's fit() swaps in a new object
+    nearPt(P.toS(5, -2), [900, 650]);
+    paint(P); nearPt(log.fills[1], [(-21 - 5) * 20 + 900, (-spec.d / 2 + 2) * 20 + 650]);
+    near(log.fills[1][2], spec.w * 20);
+  });
+  test('painter: colors() reads the CSS tokens; seed() uses the built floor\'s team colors', () => {
+    const P = painterOf(newS()), C = P.colors();
+    for (const k of ['ground', 'plate', 'ink', 'muted', 'line', 'accent', 'glass', 'danger', 'exit', 'plant', 'ramp', 'display', 'mono']) assert.ok(C[k], k);
+    assert.equal(C.ground, '#EEF0EA'); assert.equal(C.plate, '#fff'); assert.equal(C.dark, false);
+    assert.equal(painterOf(newS(), { '--ground': '#07071A' }).colors().dark, true);
+    P.seed(model);
+    for (const t of model.teams) assert.equal(P.tcol(t.team), t.color);
+    P.seed(null); assert.equal(P.tcol(model.teams[0].team), T.teamColor(TEAMS, model.teams[0].team));
+    const bare = EDITOR.painter(fakeCtx(), newS());   // no env: defaults, no throw
+    assert.equal(bare.colors().ground, '#EEF0EA');
+    assert.doesNotThrow(() => paint(bare));
+  });
+
+  if (hadPath2D) globalThis.Path2D = oldPath2D; else delete globalThis.Path2D;
+}
+
 console.log(`editor.test.js: ${pass} passed, ${fail} failed${skip ? `, ${skip} skipped` : ''}`);
 if (fail) process.exitCode = 1;

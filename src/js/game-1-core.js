@@ -1,6 +1,6 @@
 /* ===================== game part 1: core (utils, renderer, styles, materials, instancing, sprites, models, fx, audio) ===================== */
 const $=id=>document.getElementById(id);
-function fatal(msg){const f=$("fatal");f.hidden=false;f.querySelector("p").textContent=msg;["bar","start","side","panel","mapwrap","speedo","help","fade"].forEach(id=>{const e=$(id);if(e)e.style.display="none"})}
+function fatal(msg){const f=$("fatal");f.hidden=false;f.querySelector("p").textContent=msg;["bar","start","side","panel","mapwrap","speedo","help","fade","mapScr"].forEach(id=>{const e=$(id);if(e)e.style.display="none"})}
 
 /* ---------- utils ---------- */
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,angDiff=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
@@ -235,16 +235,22 @@ const chevMesh=new THREE.InstancedMesh(chevGeo,chevMat,CHEV_N);chevMesh.frustumC
 const GATE_N=40,gateGeo=new THREE.TorusGeometry(1.15,.06,8,40),gateMat=new THREE.MeshBasicMaterial({transparent:true,opacity:.9});
 const gateMesh=new THREE.InstancedMesh(gateGeo,gateMat,GATE_N);gateMesh.frustumCulled=false;gateMesh.count=0;fx.add(gateMesh);
 const gateNext=new THREE.Mesh(new THREE.TorusGeometry(1.2,.11,10,48),new THREE.MeshBasicMaterial({transparent:true,opacity:1}));gateNext.visible=false;fx.add(gateNext);
+// the route in the overview: a ribbon on the floor drawn over everything (walls and desks don't hide it, as on the map),
+// in the accent color with a light (or dark) casing. Its geometry is rebuilt by ribbonFor() in game-3-play.js.
+const ribMat=new THREE.MeshBasicMaterial({transparent:true,opacity:.95,depthTest:false,depthWrite:false,side:THREE.DoubleSide});
+const ribCaseMat=new THREE.MeshBasicMaterial({transparent:true,opacity:.9,depthTest:false,depthWrite:false,side:THREE.DoubleSide});
+const ribMesh=new THREE.Mesh(new THREE.BufferGeometry(),ribMat),ribCase=new THREE.Mesh(new THREE.BufferGeometry(),ribCaseMat);
+for(const m of [ribMesh,ribCase]){m.frustumCulled=false;m.visible=false;m.userData.dyn=true;fx.add(m)}ribCase.renderOrder=3;ribMesh.renderOrder=4;
 // pads on the floor: elevator / exit / building door (rendered per world)
 // route arrows, gates, beacons and particles are signals, not scenery: keep them out of Studio's tone mapping
-[beamM,ringM,mBeamM,mRingM,chevMat,gateMat,gateNext.material,skMat].forEach(m=>m.toneMapped=false);
+[beamM,ringM,mBeamM,mRingM,chevMat,gateMat,gateNext.material,skMat,ribMat,ribCaseMat].forEach(m=>m.toneMapped=false);
 function fxRestyle(){
   smoke.concat(sparks).forEach(p=>p.s.material.toneMapped=false);
   const add=S.skid[2]?THREE.AdditiveBlending:THREE.NormalBlending;skMat.blending=add;skMat.opacity=S.skid[1];skMat.needsUpdate=true;
   smoke.forEach(p=>{p.s.material.blending=S.smoke[2]?THREE.AdditiveBlending:THREE.NormalBlending;p.s.material.needsUpdate=true});
   sparks.forEach(p=>{p.s.material.blending=THREE.AdditiveBlending;p.s.material.needsUpdate=true});
   beamM.color.set(S.acc);ringM.color.set(S.acc);mBeamM.color.set(S.acc);mRingM.color.set(S.acc);
-  chevMat.color.set(S.acc);gateMat.color.set(S.acc);gateMat.opacity=.55;gateNext.material.color.set(S.acc);
+  chevMat.color.set(S.acc);ribMat.color.set(S.acc);ribCaseMat.color.set(S.ui==="dark"?"#07071A":"#FFFFFF");gateMat.color.set(S.acc);gateMat.opacity=.55;gateNext.material.color.set(S.acc);
   chevMat.blending=S.glow||S.depthOnly?THREE.AdditiveBlending:THREE.NormalBlending;chevMat.needsUpdate=true;
 }
 const tags=new THREE.Group();scene.add(tags);

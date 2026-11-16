@@ -665,7 +665,8 @@ function floor(m){
 function enter(){FX.clear();BAKE.enter();scene.environment=S.hd?environment():null;bootGrace=performance.now()+5000;gpuMs=-1;shDirty=2}
 
 loadKit();
-return{floor,campusItems,enter,warm:warmSoon,restyle:()=>applyQuality(qLevel),shadowSize,
+return{floor,campusItems,enter,warm:warmSoon,grace:ms=>{bootGrace=Math.max(bootGrace,performance.now()+ms)}, // grace: 3D was paused (the directions map); don't judge the first frames
+  restyle:()=>applyQuality(qLevel),shadowSize,
   draw:()=>{shadowsBefore();renderer.shadowMap.needsUpdate=true;if(S.hd&&fxOn)composer.render(1/60);else renderer.render(scene,camera)}, // benchmarks: a moving frame (one shadow pass)
   buildChairs,chairMatrix,chairPaint,mat:roleMat,applyQuality,setQuality,pixelRatio,render,resizeFx,qUI,KIT,LEVELS,
   get quality(){return{mode:qMode,level:LEVELS[qLevel].n,gpuMs,fps,timer:!!TQ,fx:fxOn,msaa:composer&&S&&S.hd?composer.renderTarget1.samples:0,msaaOff}},get passes(){return{composer,gtao,bloom}}};

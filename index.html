@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>RC Office Campus</title>
-<meta name="description" content="Drive a remote-control car around a two-building office campus: routes to coworkers and rooms, races, coffee runs and five graphic styles.">
+<meta name="description" content="A two-building office campus: open the floor map for step-by-step directions to any coworker or room, then drive the route as an RC car, a dog or a cat.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -272,6 +272,80 @@ body.touch #help{display:none}
   body.touch #toast{top:calc(240px + env(safe-area-inset-top,0px))}
 }
 @media (max-height:520px){body.touch #status{top:calc(128px + env(safe-area-inset-top,0px))}body.touch #elev{bottom:calc(14px + env(safe-area-inset-bottom,0px))}}
+/* directions map: the page opens on the floor plan (the editor's look) with "Where to?", the route drawn on it and the way
+   there step by step. 3D (drive / walk / overview) is one tap away; G or the Map button brings the map back. */
+#mapScr{position:fixed;inset:0;z-index:11;background:var(--ground);color:var(--ink);display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"top top" "side stage"}
+body[data-map="1"] :is(#stage,#bar,#start,#side,#panel,#mePop,#mapwrap,#status,#speedo,#look,#help,#elev,#touch,#result,#tip,#cross,#count,#scan,#vig){visibility:hidden}
+body[data-map="1"] #toast{z-index:12}
+.mtop{grid-area:top;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
+.mbrand{line-height:1.15;min-width:0;flex:1}
+.mbrand b{display:block;font-size:15px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mbrand span{font:500 10px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+.mseg{display:flex;gap:4px;flex:none}
+#mapSide{grid-area:side;display:flex;flex-direction:column;gap:10px;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));overflow:auto;border-right:1px solid var(--line);min-height:0;box-sizing:border-box;overscroll-behavior:contain}
+#mq{width:100%;box-sizing:border-box;font:600 15px var(--display);padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--btn);color:var(--ink)}
+#mq:focus{outline:2px solid var(--accent);outline-offset:1px}
+#mres{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto}#mres:empty{display:none}
+#mres li button{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;flex-direction:column;gap:1px;padding:7px 8px;border-radius:6px;font-size:13px}
+#mres li button:hover,#mres li button[aria-selected="true"]{background:var(--chip)}#mres li button[aria-selected="true"]{box-shadow:inset 3px 0 0 var(--accent)}
+#mresMsg{margin:6px 2px 0;font-size:13px}
+#mres li button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#mres .rn{font-weight:700;display:flex;gap:6px;align-items:center}#mres .rm{font-family:var(--mono);font-size:11px;color:var(--muted)}
+#mres .kd{font:500 10px var(--mono);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.mfrom{display:flex;align-items:center;gap:8px}
+.mfrom label{font:500 11px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;flex:none}
+.mfrom select{flex:1;min-width:0;font:600 13px var(--display);padding:7px 8px;border-radius:8px;border:1px solid var(--line);background:var(--btn);color:var(--ink);min-height:36px}
+.mfrom select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#mRoute{display:flex;flex-direction:column;gap:10px}
+.mto{font-weight:800;font-size:18px;line-height:1.2;letter-spacing:-.01em;overflow-wrap:anywhere}
+.mmeta{font:500 12px var(--mono);color:var(--muted);margin-top:3px;line-height:1.45}
+.mact{flex-wrap:wrap}.mact .primary{flex:1 1 120px;min-height:42px}.mact .tb{min-height:42px}
+#mSteps h3{margin:8px 0 4px;font:500 11px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;display:flex;justify-content:space-between;gap:8px}
+#mSteps ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+#mSteps li button{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:grid;grid-template-columns:24px 20px minmax(0,1fr);gap:8px;align-items:start;padding:7px 8px;border-radius:8px;font-size:14px;line-height:1.38}
+#mSteps li button:hover,#mSteps li button[aria-current="step"]{background:var(--chip)}
+#mSteps li button[aria-current="step"]{box-shadow:inset 3px 0 0 var(--accent)}
+#mSteps li button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#mSteps .sn{width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent);font:700 11px var(--display);display:flex;align-items:center;justify-content:center}
+#mSteps .sa{display:block;width:20px;height:22px;color:var(--ink)}#mSteps .sa svg{display:block;width:20px;height:22px}
+#mSteps .st small{display:block;font:500 11px var(--mono);color:var(--muted);margin-top:1px}
+#mBanner{font-size:12px;line-height:1.4;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 8px}
+.mfoot{margin-top:auto;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;font-size:12px}
+.mchk{display:flex;gap:6px;align-items:center;cursor:pointer;color:var(--muted)}.mchk input{accent-color:var(--accent);margin:0;width:16px;height:16px}
+#mapStage{grid-area:stage;position:relative;min-width:0;min-height:0;overflow:hidden}
+#mapCv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;cursor:grab}
+#mapCv:active{cursor:grabbing}
+#mapCv:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+#mapTabs{position:absolute;top:10px;left:10px;max-width:calc(100% - 20px);display:flex;gap:4px;padding:5px;overflow-x:auto;scrollbar-width:none;box-sizing:border-box;align-items:center}
+#mapTabs::-webkit-scrollbar{display:none}#mapTabs:empty{display:none}
+#mapTabs .tb[aria-selected="true"],#mapTabs .tb[aria-current="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+#mapTabs .tb small{font:500 10px var(--mono);color:var(--muted)}
+#mapTabs .sep{width:1px;align-self:stretch;background:var(--line);margin:2px 2px;flex:none}
+.mzoom{position:absolute;right:max(10px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:4px;padding:5px}
+.mzoom .tb{min-width:34px;justify-content:center}
+#mPop{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);width:min(340px,calc(100% - 24px));padding:12px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:var(--glass2)}
+#mPop .n{font-weight:800;font-size:15px}#mPop .m{font:400 12px var(--mono);color:var(--muted)}
+.mgrip{display:none;flex:none;align-self:stretch;justify-content:center;align-items:center;height:26px;margin:-4px 0 -2px;border:0;background:transparent;cursor:pointer;padding:0}
+.mgrip span[aria-hidden]{display:block;width:44px;height:5px;border-radius:3px;background:var(--line)}
+.mgrip:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:6px}
+#mapwrap{cursor:pointer}#mapwrap:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:760px){
+  #mapScr{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"top" "stage" "side"}
+  #mq,.mfrom select,#wq{font-size:16px} /* (iPhone Safari zooms into smaller text fields) */
+  #mapSide{border-right:0;border-top:1px solid var(--line);max-height:46vh;max-height:46dvh;padding:6px max(14px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));gap:8px}
+  #mapSide[data-sheet="peek"]{max-height:172px}
+  #mapSide[data-sheet="full"]{max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px)}
+  .mgrip{display:flex}
+  .mbrand span{display:none}
+  .mzoom{bottom:8px;right:max(8px,env(safe-area-inset-right,0px))}
+  #mPop{bottom:54px}
+  .mfoot{margin-top:4px}
+}
+@media (max-width:760px) and (max-height:520px){
+  #mapScr{grid-template-columns:minmax(250px,300px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"top top" "side stage"}
+  #mapSide,#mapSide[data-sheet]{max-height:none;border-top:0;border-right:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+  .mgrip{display:none}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -290,6 +364,7 @@ body.touch #help{display:none}
     <button class="tb no-o no-w" id="bCam" type="button">Chase cam <kbd>V</kbd></button>
     <button class="tb no-o" id="bSwap" type="button">Walk <kbd>C</kbd></button>
     <button class="tb no-o no-w no-c" id="bRun" type="button">Coffee run <kbd>Enter</kbd></button>
+    <button class="tb" id="bMap" type="button" title="The floor map with step-by-step directions (G)">Map <kbd>G</kbd></button>
     <button class="tb" id="bFind" type="button" aria-expanded="false">Find <kbd>/</kbd></button>
     <button class="tb" id="bSound" type="button" aria-pressed="true">Sound <kbd>M</kbd></button>
     <button class="tb no-d no-w" id="bSetup" type="button" hidden>Set up</button>
@@ -355,7 +430,7 @@ body.touch #help{display:none}
   <div class="row"><button class="lnk" id="meUnclaim" type="button" hidden>This isn't my desk</button></div>
 </section>
 
-<div id="mapwrap" class="glass hud no-o"><canvas id="map" width="440" height="280" aria-label="Top view of where you are"></canvas><div class="cap"><span id="mapCap">Top view</span><span id="coords">—</span></div></div>
+<div id="mapwrap" class="glass hud no-o" role="button" tabindex="0" aria-label="Open the directions map (G)" title="Open the directions map (G)"><canvas id="map" width="440" height="280" aria-hidden="true"></canvas><div class="cap"><span id="mapCap">Top view</span><span id="coords">—</span></div></div>
 <div id="status" class="glass hud no-o" hidden></div>
 <div id="speedo" class="glass hud no-o no-w"><div><span class="v" id="spd">0</span><span class="u">km/h</span></div><div class="meter" aria-hidden="true"><i id="boostBar"></i></div><div class="meter sk" aria-hidden="true"><i id="skillBar"></i></div><div class="tags"><span id="tBoostTag">Boost</span><span id="tDriftTag">Drift</span><span id="tAirTag">Air</span><span id="tSkillTag">Turbo</span></div></div>
 <div id="look" class="glass hud no-o" hidden><div class="n" id="lookName"></div><div class="m" id="lookMeta"></div></div>
@@ -388,12 +463,48 @@ body.touch #help{display:none}
   <ol class="list" id="resBoard"></ol>
   <div class="row"><button class="primary" id="again" type="button">Run it again</button><button class="tb" id="resClose" type="button">Keep driving</button></div>
 </section>
+<section id="mapScr" hidden aria-labelledby="mapH">
+  <header class="mtop">
+    <div class="mbrand"><b id="mapBrand">San Jose campus</b><span>Directions</span></div>
+    <h1 id="mapH" class="vh" tabindex="-1">Directions map</h1>
+    <div class="mseg" role="group" aria-label="View">
+      <button class="tb" id="mMapB" type="button" aria-pressed="true">Map</button>
+      <button class="tb" id="m3dB" type="button" aria-pressed="false" title="The 3D campus: drive, walk and look around (G)">3D <kbd>G</kbd></button>
+    </div>
+  </header>
+  <aside id="mapSide" data-sheet="half" aria-label="Directions">
+    <button class="mgrip" id="mGrip" type="button" aria-controls="mapSide"><span aria-hidden="true"></span><span class="vh" id="mGripT">Show more of the directions</span></button>
+    <div class="lbl"><label for="mq">Where to?</label><kbd>/</kbd></div>
+    <div class="where">
+      <input id="mq" type="search" placeholder="A name, team, room or floor…" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="mres">
+      <ul id="mres" role="listbox" aria-label="Places"></ul>
+      <p class="note" id="mresMsg" hidden></p>
+    </div>
+    <div class="mfrom"><label for="mFrom">From</label><select id="mFrom"></select><button class="tb surprise" id="mSurp" type="button"><span aria-hidden="true">🎲</span> Surprise me</button></div>
+    <div id="mRoute" hidden>
+      <div><div class="mto" id="mTo"></div><div class="mmeta" id="mSum"></div></div>
+      <div class="row mact"><button class="primary" id="mDrive" type="button">Drive it</button><button class="tb" id="mWalk" type="button">Walk it</button><button class="tb" id="mSee" type="button">See it in 3D</button><button class="tb" id="mClr" type="button" aria-label="Clear the route" title="Clear the route (X)">×</button></div>
+      <div id="mSteps"></div>
+    </div>
+    <p class="note" id="mHint">Search for a person, team or room, or tap one on the map, for the way there step by step.</p>
+    <div id="mBanner" hidden></div>
+    <div class="mfoot"><button class="lnk" id="mEdit" type="button" hidden>Edit this floor</button><button class="lnk" id="mSetup" type="button" hidden>Set up the campus</button><label class="mchk"><input type="checkbox" id="m3dNext"> Open in 3D next time</label><button class="lnk" id="mPlay" type="button">Drive around in 3D</button></div>
+  </aside>
+  <div id="mapStage">
+    <canvas id="mapCv" tabindex="0" role="img" aria-label="Floor map"></canvas>
+    <div id="mapTabs" class="glass"></div>
+    <div class="mzoom glass" role="group" aria-label="Zoom"><button class="tb" id="mZo" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button><button class="tb" id="mFit" type="button" title="Fit (0)">Fit</button><button class="tb" id="mZi" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button></div>
+    <div id="mPop" class="glass" hidden role="group" aria-labelledby="mPopN"><div><div class="n" id="mPopN"></div><div class="m" id="mPopM"></div></div><div class="row"><button class="primary" id="mPopGo" type="button">Directions</button><button class="tb" id="mPopX" type="button">Close</button></div></div>
+    <div id="mapSr" class="vh" aria-live="polite"></div>
+  </div>
+</section>
+<div id="dirLive" class="vh" role="status" aria-live="polite"></div>
 <div id="fade" data-on="1" aria-hidden="true"><div id="fadeT">Loading the campus…</div></div>
 <div id="setup" hidden></div>
 <div id="fatal" hidden><p></p></div>
 
 <script>
-window.__rcFail=function(){if(window.__rcLoaded)return;var f=document.getElementById("fatal");if(!f)return;f.hidden=false;f.querySelector("p").textContent="The 3D library didn't load, so the campus can't be shown. Check your connection and reload the page.";["bar","start","side","panel","mapwrap","speedo","help","fade"].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display="none"})};
+window.__rcFail=function(){if(window.__rcLoaded)return;var f=document.getElementById("fatal");if(!f)return;f.hidden=false;f.querySelector("p").textContent="The 3D library didn't load, so the campus can't be shown. Check your connection and reload the page.";["bar","start","side","panel","mapwrap","speedo","help","fade","mapScr"].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display="none"})};
 (function(){function arm(){if(document.readyState!=="loading"&&!window.__rcT)window.__rcT=setTimeout(window.__rcFail,25000)}arm();document.addEventListener("readystatechange",arm)})();
 </script>
 <script type="importmap">
@@ -409,7 +520,7 @@ import {OutputPass} from "three/addons/postprocessing/OutputPass.js";
 import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
 window.__rcLoaded=true;
 // on a very slow link the failsafe can fire before this runs: undo it, or its overlay covers the working game
-{const f=document.getElementById("fatal");if(f&&!f.hidden){f.hidden=true;["bar","start","side","panel","mapwrap","speedo","help","fade"].forEach(id=>{const e=document.getElementById(id);if(e)e.style.display=""})}}
+{const f=document.getElementById("fatal");if(f&&!f.hidden){f.hidden=true;["bar","start","side","panel","mapwrap","speedo","help","fade","mapScr"].forEach(id=>{const e=document.getElementById(id);if(e)e.style.display=""})}}
 (function(){
 "use strict";
 /* ---- layout.js ---- */
@@ -2520,6 +2631,604 @@ const NAV = (() => {
   return { grid, findPath, plan, track, gates, sample };
 })();
 
+/* ---- guide.js ---- */
+/* GUIDE: plain-English, step-by-step directions for a NAV.plan route (SPEC section 6b).
+   build(plan, ctx) -> { len, mins, rides, legs: [{ li, w, place, short, len, from, a, steps }], steps, summary }
+     plan: NAV.plan(...) = { legs: [{ w, pts, len, end: { kind, to, elev, label } }], len }
+     ctx:  { model(key) -> FloorModel | CampusModel ("campus"), place(key) -> "Building 1 · Floor 3", short(key) -> "B1 · 3F",
+             to: the Find entry { w, kind, id, di?, name, team?, sub?, x, z, a? }, from: { label, a: yaw | null } }
+     Step: { n, li, w, k: start|turn|pass|elev|exit|enter|arrive|here, side, deg, head, at: [x, z], s, dist, distText,
+             lm: { kind, id, name } | null, text, short, sub }
+       n runs 1..N over the whole trip; s = arc length along the leg (the NAV.track().along metric); dist = on to the next step.
+       deg = the turn (+ right), or for a start with no known heading the map bearing; head = map bearing after the step.
+     leg.from = where the leg starts ("Elevator A", "the front door", or ctx.from.label); leg.a = the heading there, or null.
+   next(guide, li, along)   the step to show while following leg li (a start that asks for a turn first, up to K.hold m in,
+                            then the next step; the hand-over or arrival stays up to the end of the leg)
+   ribbon(pts, width)       flat triangles under a path (3D overview);  bounds(pts, pad, minSize): a box to fit the 2D map to
+   turn / compass / distText / landmarks: the small pieces, for the map screen and the tests.
+   Frame (SPEC "Coordinates"): +x east = screen right, +z south = screen down, yaw a faces (-sin a, -cos a).
+   Sign rule: turn() > 0 is a RIGHT turn. That is the y-up textbook rule flipped, because +z points down the screen.
+   Words come only from the models and the Find entry. Pure and deterministic: no DOM, no globals, no randomness;
+   junk in gives an empty guide, never an exception. */
+const GUIDE=(()=>{
+  const PI=Math.PI,DEG=180/PI,DOT=" · ",ELL="…";
+  const K=Object.freeze({
+    dedupe:.05,       // m: path points closer than this merge
+    minLeg:.5,        // m: a shorter leg has no walking steps, only its hand-over (or 'here')
+    chord:3,          // m: start and arrival directions are chords this long (they ignore the .4 m pad jogs)
+    early:2,          // m: bends this close to the start fold into the start step
+    group:2.5,        // m: bends closer than this along the path add up to one maneuver (doorway jogs cancel out)
+    minTurn:25,       // deg: smaller bends are not worth a step
+    tail:3,           // m: bends in the last 3 m fold into the arrival
+    straight:30,      // deg: 'Go straight' / 'straight ahead' cone
+    behind:150,       // deg: 'Turn around and go' / 'just behind you'
+    bear:55,turn:125,sharp:170,   // deg: Bear < 55 <= Turn < 125 <= Make a sharp < 170 <= Turn around
+    lmR:3,            // m: landmarks this close to a turn can name it
+    headR:15,headDeg:25,          // a landmark to head toward when the start heading is unknown
+    passRun:15,passR:2,           // 'Continue past X': runs over 15 m, a landmark within 2 m, 20-80 % along
+    cluster:3,clusterMin:3,       // same-team desks within 3 m, 3 or more of them: 'the <team> desks'
+    lobbyR:1.5,       // m: a lobby this close to the exit pad names the way out
+    flagR:6,          // m: the Flagpoles this close to an outdoor walk: 'past the Flagpoles'
+    recent:2,         // places named in a row that the next step will not name again (a lab and its team area are one place)
+    elevR:3,          // m: on a leg that ends in an elevator ride, nothing this close to that elevator is named on the way
+    walk:1.3,ride:30, // m/s on foot; s per elevator ride
+    next:1,           // m: next() skips steps within this of 'along'
+    hold:2.5,         // m: a start that asks for a turn stays up this far in (coming in a door puts you 1.9 m past the pad)
+    maxV:65000,       // ribbon vertex limit (Uint16 indices)
+    short:32          // chars: status line / 3D tag
+  });
+  const KINDS=new Set(["dest","elev","exit","enter"]),CLOSE=new Set(["elev","exit","enter","arrive","here"]);
+  const COMPASS=["north","north-east","east","south-east","south","south-west","west","north-west"];
+  const ON_MAP={north:"up the map","north-east":"up and right on the map",east:"right on the map","south-east":"down and right on the map",
+    south:"down the map","south-west":"down and left on the map",west:"left on the map","north-west":"up and left on the map"};
+  // how much a room or area helps to name a turn, and the names of rooms that have none
+  // (null prototype: a room type of "constructor" or "__proto__" from bad data must not find an inherited member)
+  const WEIGHT=Object.assign(Object.create(null),{kitchen:1,elevator:.9,lobby:.9,conf:.8,lab:.8,restroom:.6,mail:.6,stairs:.5,wellness:.5,open:.5,
+    phone:.3,office:.2,server:.2,storage:.2});
+  const ROOM_NAME=Object.assign(Object.create(null),{kitchen:"Kitchen",elevator:"Elevator",lobby:"Lobby",conf:"Conference room",lab:"Lab",
+    restroom:"Restrooms",mail:"Mail & print",stairs:"Stairs",wellness:"Wellness room",open:"Open area",phone:"Phone room",office:"Office",
+    server:"Server room",storage:"Storage"});
+  // names that are just the room type ("the Kitchen is on your right", not "Kitchen is"); names that take "are"
+  const GENERIC=new Set(["kitchen","restroom","restrooms","stairs","lobby","storage","server room","wellness room","phone room","open area","elevator","lab","office","conference room"]);
+  const PLURAL=/^(the\s+)?(restrooms|stairs|flagpoles|toilets|bathrooms|lockers)$/i;
+  const SIDE={right:"on your right",left:"on your left",ahead:"straight ahead",behind:"just behind you"};
+
+  const fin=v=>typeof v==="number"&&Number.isFinite(v);
+  const isObj=v=>v!==null&&typeof v==="object";
+  const str=v=>typeof v==="string"?v.replace(/\s+/g," ").trim():fin(v)?String(v):"";
+  const cap=s=>s?s[0].toUpperCase()+s.slice(1):"";
+  const tidy=s=>cap(String(s).replace(/\s+/g," ").trim());
+  const fit=(s,n)=>s.length<=n?s:s.slice(0,n-1).trimEnd()+ELL;
+  // the first candidate that fits a status line, else the last one cut short
+  const pick=(...c)=>{const l=c.filter(Boolean).map(tidy);for(const s of l)if(s.length<=K.short)return s;return l.length?fit(l[l.length-1],K.short):""};
+  const theOf=n=>/^the\s/i.test(n)?"the "+n.slice(4):"the "+n;
+  const poss=n=>/s$/i.test(n)?n+"'":n+"'s";
+  const KEY=/^(.*)-(\d+)$/;
+  const parseKey=k=>{const m=typeof k==="string"?KEY.exec(k):null;return m?{b:m[1],f:+m[2]}:null};
+  const xz=p=>Array.isArray(p)?[p[0],p[1]]:isObj(p)?[p.x,p.z]:[NaN,NaN];
+  const dirOf=a=>[-Math.sin(a),-Math.cos(a)];
+  const na=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  // map bearing in whole degrees clockwise from north (up the map)
+  const bearing=(dx,dz)=>{if(!fin(dx)||!fin(dz)||(!dx&&!dz))return 0;const b=Math.round(Math.atan2(dx,-dz)*DEG);return(b<0?b+360:b%360)||0};
+  const boxDist=(l,x,z)=>Math.hypot(Math.max(l.x0-x,0,x-l.x1),Math.max(l.z0-z,0,z-l.z1));
+  const boxGap=(a,b)=>Math.hypot(Math.max(a.x0-b.x1,0,b.x0-a.x1),Math.max(a.z0-b.z1,0,b.z0-a.z1));
+  // a centred {x, z, w, d} box (a room, an area) holds p, give or take pad
+  const holds=(b,p,pad)=>isObj(b)&&[b.x,b.z,b.w,b.d].every(fin)&&!!p&&fin(p[0])&&fin(p[1])&&Math.abs(p[0]-b.x)<=b.w/2+pad&&Math.abs(p[1]-b.z)<=b.d/2+pad;
+  // one place however it is said: 'the Characterization Lab' and 'the Characterization area' are both 'characterization'
+  const placeKey=n=>{let s=str(n).toLowerCase().replace(/^the\s+/,"");for(let i=0;i<2;i++){const t=s.replace(/\s+(lab|labs|laboratory|area|room|desks|team)$/,"");if(t)s=t}return s};
+  const segDist=(x,z,a,b)=>{const vx=b[0]-a[0],vz=b[1]-a[1],l2=vx*vx+vz*vz;let t=l2>0?((x-a[0])*vx+(z-a[1])*vz)/l2:0;t=t<0?0:t>1?1:t;return Math.hypot(x-a[0]-vx*t,z-a[1]-vz*t)};
+
+  /* ---------------- small pieces ---------------- */
+  // signed turn from direction d1 to d2 in degrees, + = RIGHT (see the sign rule above). [x,z] or {x,z}.
+  function turn(d1,d2){
+    const a=xz(d1),b=xz(d2);
+    if(!fin(a[0])||!fin(a[1])||!fin(b[0])||!fin(b[1]))return 0;
+    const cr=a[0]*b[1]-a[1]*b[0],dt=a[0]*b[0]+a[1]*b[1],r=cr||dt?Math.atan2(cr,dt)*DEG:0;
+    return fin(r)?r||0:0;
+  }
+  // 8-way compass word for a direction; north = -z = up the map
+  function compass(dx,dz){
+    if(!fin(dx)||!fin(dz)||(!dx&&!dz))return"";
+    return COMPASS[((Math.round(Math.atan2(dx,-dz)/(PI/4))%8)+8)%8];
+  }
+  // under 2 m nothing; under 10 m to the metre; then about 5 / 10 / 50 m
+  function distText(m){
+    if(!fin(m)||m<2)return"";
+    if(m<10)return Math.round(m)+" m";
+    const q=m<50?5:m<200?10:50;
+    return"about "+Math.max(q,Math.round(m/q)*q)+" m";
+  }
+
+  /* ---------------- paths ---------------- */
+  // finite points ([x,z] or {x,z}) with s = arc length over every finite point (exactly NAV.track's 'along');
+  // points within K.dedupe of the last kept one merge into it, and the leg's very last point always stays the end
+  function clean(pts){
+    const P=[],S=[];let s=0,px=NaN,pz=NaN;
+    if(Array.isArray(pts))for(const p of pts){
+      const [x,z]=xz(p);if(!fin(x)||!fin(z))continue;
+      if(fin(px))s+=Math.hypot(x-px,z-pz);
+      px=x;pz=z;
+      const q=P[P.length-1];
+      if(q&&Math.hypot(x-q[0],z-q[1])<K.dedupe)continue;
+      P.push([x,z]);S.push(s);
+    }
+    if(!fin(s))return{P:[],S:[],L:0};
+    const n=P.length;
+    if(n>1&&(P[n-1][0]!==px||P[n-1][1]!==pz)){P[n-1]=[px,pz];S[n-1]=s}
+    return{P,S,L:n>1?s:0};
+  }
+  function pointAt(C,s){
+    const{P,S}=C,n=P.length;
+    if(!n)return[0,0];
+    if(!(s>S[0]))return P[0].slice();
+    if(s>=S[n-1])return P[n-1].slice();
+    let lo=0,hi=n-1;
+    while(hi-lo>1){const m=(lo+hi)>>1;if(S[m]<=s)lo=m;else hi=m}
+    const t=S[hi]>S[lo]?(s-S[lo])/(S[hi]-S[lo]):0;
+    return[P[lo][0]+(P[hi][0]-P[lo][0])*t,P[lo][1]+(P[hi][1]-P[lo][1])*t];
+  }
+  // bends at the interior vertices; bends closer than K.group along the path add up (doorway jogs cancel out),
+  // each group anchored at its biggest bend. -> [{ k (anchor vertex), s, s0, s1, deg (sum, clamped to +-180) }]
+  function groups(C){
+    const{P,S}=C,out=[];let g=null;
+    for(let k=1;k+1<P.length;k++){
+      const deg=turn([P[k][0]-P[k-1][0],P[k][1]-P[k-1][1]],[P[k+1][0]-P[k][0],P[k+1][1]-P[k][1]]),s=S[k];
+      if(g&&s-g.s1<K.group){g.sum+=deg;g.s1=s;if(Math.abs(deg)>Math.abs(g.big)){g.big=deg;g.k=k;g.s=s}}
+      else{g={k,s,s0:s,s1:s,sum:deg,big:deg};out.push(g)}
+    }
+    return out.map(g=>({k:g.k,s:g.s,s0:g.s0,s1:g.s1,deg:Math.max(-180,Math.min(180,g.sum))}));
+  }
+
+  /* ---------------- landmarks ---------------- */
+  const LMS=new WeakMap();   // model -> landmarks (a rebuilt model is a new object, so the cache refreshes by itself)
+  // a model's landmarks: [{ kind, id, name, the (as said in a sentence), w (weight), x0, z0, x1, z1, cx, cz, zone ('in' allowed),
+  //   pk (the place: placeKey of the name), within (a team zone or desk cluster inside a room: that room's pk, else "") }]
+  // floors: named rooms, team areas, same-team desk clusters (zone-less floors have only these), the front door.
+  // the campus: buildings and the named places (Flagpoles, parking lots, campus sign).
+  function landmarks(m){
+    if(!isObj(m))return[];
+    let out=LMS.get(m);if(out)return out;
+    out=[];
+    try{if(Array.isArray(m.buildings))campusMarks(m,out);else floorMarks(m,out)}catch(e){/* keep what we have */}
+    LMS.set(m,out);return out;
+  }
+  function add(out,o,x0,z0,x1,z1){
+    if(!o.name||!o.the||![x0,z0,x1,z1].every(fin))return;
+    const l=Object.assign({},o,{x0:Math.min(x0,x1),z0:Math.min(z0,z1),x1:Math.max(x0,x1),z1:Math.max(z0,z1)});
+    l.cx=(l.x0+l.x1)/2;l.cz=(l.z0+l.z1)/2;l.zone=!!l.zone;l.pk=placeKey(l.name);l.within="";out.push(l);
+  }
+  // 'the Silicon room', 'the Tapeout War Room', 'the Mail & print area', 'Phone 2A', 'the Kitchen'
+  function roomThe(type,n){
+    if(/^the\s/i.test(n))return theOf(n.slice(4));
+    if(type==="phone"&&!GENERIC.has(n.toLowerCase()))return n;
+    if((type==="conf"||type==="wellness"||type==="server"||type==="storage")&&!/room|lab|hall|closet|suite|studio/i.test(n))return"the "+n+" room";
+    if(type==="lab"&&!/lab|room/i.test(n))return"the "+n+" lab";
+    if(type==="open"&&!/area|commons|atrium|hall|lounge|plaza|court/i.test(n)||type==="mail"&&!/room|area|cent(er|re)|desk/i.test(n))return"the "+n+" area";
+    return"the "+n;
+  }
+  // an elevator as said in a sentence: its name when it means something ('Elevator A'), else 'the elevator' (never a raw id)
+  function elevPhrase(n,id){
+    n=str(n);
+    if(!n||n===str(id)||/^(the\s+)?(elevators?|lifts?)$/i.test(n)||/^[a-z]{0,3}\d+[a-z]?$/i.test(n))return"the elevator";
+    if(/^the\s/i.test(n))return theOf(n.slice(4));
+    return/elevator|lift/i.test(n)?n:"the "+n+" elevator";
+  }
+  function elevOf(m,id){
+    const rooms=isObj(m)&&Array.isArray(m.rooms)?m.rooms:[];
+    const r=id==null?null:rooms.find(x=>isObj(x)&&x.type==="elevator"&&x.id===id)||null;
+    const the=elevPhrase(r&&r.name,id);
+    return{the,name:the==="the elevator"?"Elevator":the.replace(/^the /,"")};
+  }
+  function floorMarks(m,out){
+    const rooms=Array.isArray(m.rooms)?m.rooms:[],areas=Array.isArray(m.areas)?m.areas:[],desks=Array.isArray(m.desks)?m.desks:[];
+    for(const r of rooms){
+      if(!isObj(r)||!WEIGHT[r.type]||![r.x,r.z,r.w,r.d].every(fin))continue;
+      const n=str(r.name)||ROOM_NAME[r.type],el=r.type==="elevator"?elevOf(m,r.id):null;
+      add(out,{kind:r.type,id:"room:"+str(r.id),name:el?el.name:n,the:el?el.the:roomThe(r.type,n),w:WEIGHT[r.type],zone:r.type==="lobby"||r.type==="open"},
+        r.x-r.w/2,r.z-r.d/2,r.x+r.w/2,r.z+r.d/2);
+    }
+    areas.forEach((a,i)=>{
+      const t=isObj(a)?str(a.team):"";
+      if(t)add(out,{kind:"team",id:"area:"+i,name:t,the:theOf(t)+(/\barea$/i.test(t)?"":" area"),w:.7,zone:true},a.x-a.w/2,a.z-a.d/2,a.x+a.w/2,a.z+a.d/2);
+    });
+    // same-team desks within K.cluster of each other (union-find), K.clusterMin or more, outside that team's own area
+    const byTeam=new Map();
+    desks.forEach((d,i)=>{const t=isObj(d)&&fin(d.x)&&fin(d.z)?str(d.team):"";if(!t)return;const k=t.toLowerCase();if(!byTeam.has(k))byTeam.set(k,[]);byTeam.get(k).push(i)});
+    for(const [k,ix] of byTeam){
+      if(ix.length<K.clusterMin)continue;
+      const par=ix.map((_,j)=>j),root=j=>{while(par[j]!==j)j=par[j]=par[par[j]];return j};
+      for(let a=0;a<ix.length;a++)for(let b=a+1;b<ix.length;b++){
+        const p=desks[ix[a]],q=desks[ix[b]];
+        if(Math.hypot(p.x-q.x,p.z-q.z)<=K.cluster){const ra=root(a),rb=root(b);if(ra!==rb)par[Math.max(ra,rb)]=Math.min(ra,rb)}
+      }
+      const grp=new Map();
+      ix.forEach((i,j)=>{const r=root(j);if(!grp.has(r))grp.set(r,[]);grp.get(r).push(i)});
+      for(const g of grp.values()){
+        if(g.length<K.clusterMin)continue;
+        let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
+        for(const i of g){const d=desks[i];x0=Math.min(x0,d.x);x1=Math.max(x1,d.x);z0=Math.min(z0,d.z);z1=Math.max(z1,d.z)}
+        const cx=(x0+x1)/2,cz=(z0+z1)/2,t=str(desks[g[0]].team);
+        if(out.some(l=>l.kind==="team"&&l.name.toLowerCase()===k&&cx>=l.x0&&cx<=l.x1&&cz>=l.z0&&cz<=l.z1))continue;
+        add(out,{kind:"desks",id:"desks:"+g[0],name:t,the:theOf(t)+" desks",w:.7},x0-.6,z0-.6,x1+.6,z1+.6);
+      }
+    }
+    const e=m.exit;
+    if(isObj(e)&&fin(e.x)&&fin(e.z))add(out,{kind:"exit",id:"exit",name:"Front door",the:"the front door",w:.6},e.x-.8,e.z-.8,e.x+.8,e.z+.8);
+    // a team zone (or a team's desks) inside a room is in that room: the Characterization area in the Characterization Lab
+    for(const l of out){
+      if(l.kind!=="team"&&l.kind!=="desks")continue;
+      let best=null;
+      for(const r of out)if(r.kind!=="team"&&r.kind!=="desks"&&r.kind!=="exit"&&r.x0<=l.x0+.5&&r.z0<=l.z0+.5&&r.x1>=l.x1-.5&&r.z1>=l.z1-.5&&
+        (!best||(r.x1-r.x0)*(r.z1-r.z0)<(best.x1-best.x0)*(best.z1-best.z0)))best=r;
+      if(best)l.within=best.pk;
+    }
+  }
+  function campusMarks(m,out){
+    for(const b of m.buildings){
+      if(!isObj(b)||![b.x,b.z,b.w,b.d].every(fin))continue;
+      const n=str(b.name)||str(b.short)||str(b.id);
+      add(out,{kind:"building",id:"bldg:"+str(b.id),name:n,the:n,w:.9},b.x-b.w/2,b.z-b.d/2,b.x+b.w/2,b.z+b.d/2);
+    }
+    for(const d of Array.isArray(m.dests)?m.dests:[]){
+      if(!isObj(d)||!fin(d.x)||!fin(d.z))continue;
+      const id=str(d.id),n=str(d.name);
+      if(!n||/^bldg:/.test(id))continue;   // the building itself says it better
+      add(out,{kind:"place",id,name:n,the:theOf(n),w:id==="plaza"?.8:/^lot:/.test(id)?.6:id==="sign"?.4:.5},d.x-1,d.z-1,d.x+1,d.z+1);
+    }
+  }
+  const lmRec=l=>({kind:l.kind,id:l.id,name:l.name});
+  // best landmark within K.lmR of (x,z): weight / (1 + distance), halved when it is behind you (din = direction you came from)
+  function lmNear(LM,x,z,din,skip){
+    let best=null,bs=0;
+    for(const l of LM){
+      if(skip(l))continue;
+      const d=boxDist(l,x,z);if(d>K.lmR)continue;
+      let sc=l.w/(1+d);
+      if(d>0){const cx=Math.max(l.x0,Math.min(x,l.x1)),cz=Math.max(l.z0,Math.min(z,l.z1));if((cx-x)*din[0]+(cz-z)*din[1]<0)sc*=.5}
+      if(sc>bs){bs=sc;best={l,d}}
+    }
+    return best;
+  }
+  // a landmark to head toward: within K.headDeg of the way you go and K.headR away (and not around you already)
+  function headTo(LM,p,d0,skip){
+    let best=null,bs=0;
+    for(const l of LM){
+      if(skip(l))continue;
+      const d=boxDist(l,p[0],p[1]);if(!(d>0)||d>K.headR)continue;
+      if(Math.abs(turn(d0,[l.cx-p[0],l.cz-p[1]]))>K.headDeg)continue;
+      const sc=l.w/(1+d);if(sc>bs){bs=sc;best=l}
+    }
+    return best;
+  }
+  // 'Continue past X': the best landmark within K.passR of the run [sa, sb] between 20 % and 80 % of it
+  function passBy(C,LM,sa,sb,skip){
+    const a=sa+.2*(sb-sa),b=sa+.8*(sb-sa),n=Math.max(2,Math.ceil(b-a)+1),pts=[];
+    for(let j=0;j<n;j++){const s=a+(b-a)*j/(n-1);pts.push([s,pointAt(C,s)])}
+    let best=null,bs=0;
+    for(const l of LM){
+      if(skip(l))continue;
+      let bd=Infinity,bp=null;
+      for(const q of pts){const d=boxDist(l,q[1][0],q[1][1]);if(d<bd){bd=d;bp=q}}
+      if(!(bd<=K.passR))continue;
+      const sc=l.w/(1+bd);if(sc>bs){bs=sc;best={l,d:bd,s:bp[0],p:bp[1]}}
+    }
+    return best;
+  }
+
+  /* ---------------- the destination ---------------- */
+  // what we are walking to: { subj ("Sam Rivera's desk", "Silicon", "the Kitchen"), plural, name, tgt: [x,z] | null, sub }
+  // a desk also has alt: shorter ways to say it for a status line ("Sam's desk", "desk 3-114", "the desk"), never just its person
+  // tgt = the desk's centre, a room's doorway (an open room's centre), else a step along to.a (a Find entry faces the thing);
+  // null for a place you stand in rather than face (standIn): the arrival then has no side
+  // a place you stand in: a parking lot (by its lot: id or its name), or the end inside an outdoor area the place is named for
+  // and sits in ('the East parking lot' in its 'parking' area). A thing in an area (the Flagpoles in the plaza) keeps its facing.
+  function standIn(M,to,id,name,E){
+    if(/^lot:/.test(id)||/\b(parking|lot)\b/i.test(name))return true;
+    if(!E||!Array.isArray(M.areas))return false;
+    const d=(Array.isArray(M.dests)?M.dests:[]).find(x=>isObj(x)&&x.id===id),dp=fin(to.x)&&fin(to.z)?[to.x,to.z]:d&&fin(d.x)&&fin(d.z)?[d.x,d.z]:null;
+    const words=name.toLowerCase().split(/[^a-z]+/);
+    return M.areas.some(a=>isObj(a)&&!a.team&&typeof a.kind==="string"&&!!a.kind&&words.includes(a.kind.toLowerCase())&&holds(a,dp,0)&&holds(a,E,.5));
+  }
+  function destInfo(m,to,E){
+    const M=isObj(m)?m:{},id=str(to.id),name=str(to.name);
+    const rooms=Array.isArray(M.rooms)?M.rooms:[],desks=Array.isArray(M.desks)?M.desks:[],dests=Array.isArray(M.dests)?M.dests:[];
+    const ahead=fin(to.a)&&E?[E[0]-Math.sin(to.a),E[1]-Math.cos(to.a)]:null;
+    const msub=()=>{const d=dests.find(x=>isObj(x)&&x.id===id);return str(d&&d.sub)||str(to.sub)};
+    if(to.kind==="desk"||/^desk:/.test(id)){
+      const did=id.replace(/^desk:/,"");
+      let d=Number.isInteger(to.di)&&isObj(desks[to.di])&&(!did||str(desks[to.di].id)===did)?desks[to.di]:null;
+      if(!d&&did)d=desks.find(x=>isObj(x)&&str(x.id)===did)||null;
+      const dn=d?str(d.id):did,team=str(d&&d.team)||str(to.team),who=/^open desk$/i.test(name)?"":name,first=who.split(" ")[0];
+      return{subj:who?poss(who)+" desk":dn?"desk "+dn:"the desk",plural:false,name:who||(dn?"Desk "+dn:"the desk"),
+        alt:[first!==who?poss(first)+" desk":"",who&&dn?"desk "+dn:"","the desk"],
+        tgt:d&&fin(d.x)&&fin(d.z)?[d.x,d.z]:ahead,sub:[dn?"Desk "+dn:"",team].filter(Boolean).join(DOT)};
+    }
+    let r=null;
+    if(/^room:/.test(id))r=rooms.find(x=>isObj(x)&&"room:"+str(x.id)===id)||null;
+    else if(id==="kitchen"){const k=isObj(M.kitchen)?M.kitchen:null;r=rooms.find(x=>isObj(x)&&x.type==="kitchen"&&(!k||Math.abs(x.x-k.x)<.01&&Math.abs(x.z-k.z)<.01))||null}
+    if(r){
+      const n=str(r.name)||name||ROOM_NAME[r.type]||"the room";
+      // the doorway; an open room's (and the lobby's) middle; the kitchen's counter and a doorless block's face come from to.a
+      let tgt=ahead;
+      if(id!=="kitchen"&&[r.x,r.z,r.w,r.d].every(fin)){
+        const s=r.type==="lobby"?null:r.door,open=/^(open|lobby|kitchen)$/.test(r.type);
+        tgt=s==="n"?[r.x,r.z-r.d/2]:s==="s"?[r.x,r.z+r.d/2]:s==="e"?[r.x+r.w/2,r.z]:s==="w"?[r.x-r.w/2,r.z]:open||!ahead?[r.x,r.z]:ahead;
+        if((r.type==="open"||r.type==="lobby")&&holds(r,E,0))tgt=null;   // standing in it, wherever in it the route ends
+      }
+      // meeting rooms, booths, offices and a named kitchen go by their name ("Silicon"); the rest as in a sentence ("the IDF room")
+      const bare=!GENERIC.has(n.toLowerCase())&&!/^the\s/i.test(n)&&/^(conf|phone|office|kitchen)$/.test(r.type);
+      return{subj:bare?n:roomThe(r.type,n),plural:PLURAL.test(n),name:n,tgt,sub:msub()};
+    }
+    if(!name)return{subj:"",plural:false,name:"",tgt:ahead,sub:str(to.sub)};
+    const the=/^the\s/i.test(name)||to.w==="campus"||/^(bldg|lot|plaza|sign)\b/.test(id)||GENERIC.has(name.toLowerCase());
+    return{subj:the?theOf(name.replace(/^the\s+/i,"")):name,plural:PLURAL.test(name),name,tgt:standIn(M,to,id,name,E)?null:ahead,sub:msub()};
+  }
+  // where v is, seen while facing d (null when you are at it: the middle of an open room)
+  function sideOf(d,v){
+    if(!v||!(Math.hypot(v[0],v[1])>.3)||!(Math.hypot(d[0],d[1])>1e-9))return null;
+    const t=turn(d,v),a=Math.abs(t);
+    return a<K.straight?"ahead":a>K.behind?"behind":t>0?"right":"left";
+  }
+
+  /* ---------------- build ---------------- */
+  const empty=()=>({len:0,mins:0,rides:0,legs:[],steps:[],summary:""});
+  function build(plan,ctx){try{return make(plan,ctx)}catch(e){return empty()}}   // last-resort guard: never throw into the map or the game loop
+
+  function make(plan,ctx){
+    if(!isObj(plan)||!Array.isArray(plan.legs)||!plan.legs.length)return empty();
+    const X=isObj(ctx)?ctx:{};
+    const call=(f,k)=>{if(typeof f!=="function")return null;try{return f(k)}catch(e){return null}};
+    const model=k=>{const m=call(X.model,k);return isObj(m)?m:null};
+    const camp=model("campus");
+    const bld=b=>{const l=camp&&Array.isArray(camp.buildings)?camp.buildings:[];return l.find(x=>isObj(x)&&x.id===b)||null};
+    const bName=b=>{const B=bld(b);return B&&(str(B.name)||str(B.short)||str(B.id))||str(b)};
+    // "Building 1 · Floor 3" / "B1 · 3F" from the ctx, else made up from the key
+    const place=k=>{const s=str(call(X.place,k));if(s)return s;if(k==="campus")return"Outside";
+      const p=parseKey(k);return p?[bName(p.b),"Floor "+p.f].filter(Boolean).join(DOT):str(k)};
+    const short=k=>{const s=str(call(X.short,k));if(s)return s;if(k==="campus")return"Outside";
+      const p=parseKey(k),B=p&&bld(p.b);return p?[B&&str(B.short)||p.b,p.f+"F"].filter(Boolean).join(DOT):str(k)};
+    const to=isObj(X.to)?X.to:{},from=isObj(X.from)?X.from:{};
+    const fromLabel=str(from.label),fromA=fin(from.a)?from.a:null;
+    const toId=str(to.id),toName=str(to.name).toLowerCase(),toW=typeof to.w==="string"?to.w:"";
+    let curW="";   // room ids repeat from floor to floor: only the destination's own world can hold it
+    const isDest=l=>(!toW||curW===toW)&&(!!toId&&l.id===toId||!!toName&&to.kind!=="desk"&&l.name.toLowerCase()===toName);
+    const raw=plan.legs,nL=raw.length,legs=[],all=[],via=[];
+    const CL=raw.map(l=>clean(isObj(l)?l.pts:null));
+    if(!CL.some(c=>c.P.length))return empty();   // not one usable point: junk, not "You're already here"
+    // the places named lately, oldest first: the next step names none of them. One place however it is said: the same
+    // name (the Characterization Lab, the Characterization area), or a team zone and the room it is in.
+    let rec=[],len=0,rides=0;
+    const sameAs=(l,r)=>l.pk===r.pk||!!l.within&&l.within===r.pk||!!r.within&&r.within===l.pk;
+    const seen=l=>rec.some(r=>sameAs(l,r));
+    const remember=l=>{if(l&&l.pk){rec.push({pk:l.pk,within:l.within||""});if(rec.length>K.recent)rec.shift()}};
+    for(let li=0;li<nL;li++){
+      const leg=isObj(raw[li])?raw[li]:{},w=typeof leg.w==="string"?leg.w:"",m=model(w),last=li===nL-1;
+      const end=isObj(leg.end)?leg.end:{},nextLeg=isObj(raw[li+1])?raw[li+1]:{},nextW=typeof nextLeg.w==="string"?nextLeg.w:"";
+      const kind=KINDS.has(end.kind)&&(end.kind!=="dest"||last)?end.kind:last?"dest":"";   // "" = a hand-over we can't read
+      const C=CL[li],L=C.L,LM=landmarks(m);
+      curW=w;
+      len+=L;
+      // where this leg starts and which way you face there
+      const prev=li>0&&isObj(raw[li-1])?raw[li-1]:{},pend=isObj(prev.end)?prev.end:{};
+      let a0=null,fromPh="",stepOut=false;
+      if(li===0){a0=fromA;fromPh=fromLabel}
+      else if(pend.kind==="elev"){
+        const e=m&&Array.isArray(m.elevators)?m.elevators.find(x=>isObj(x)&&x.id===pend.elev):null;
+        a0=e&&fin(e.a)?e.a:null;fromPh=elevOf(m,pend.elev).the;stepOut=true;
+      }else if(pend.kind==="exit"){
+        const p=parseKey(prev.w),B=p&&bld(p.b);
+        a0=B&&isObj(B.door)&&fin(B.door.a)?B.door.a:null;fromPh=p?bName(p.b)+" front door":"the front door";
+      }else if(pend.kind==="enter"){const ex=m&&isObj(m.exit)?m.exit:null;a0=ex&&fin(ex.a)?ex.a+PI:null;fromPh="the front door"}
+      // the leg's hand-over to the next world (the arrival is worked out with the geometry below)
+      let cl=null;
+      if(kind==="elev"){
+        rides++;
+        const E=elevOf(m,end.elev),fa=parseKey(w),fb=parseKey(end.to),fl=fb?" to Floor "+fb.f:"";
+        const ud=fa&&fb&&fb.f!==fa.f?(fb.f>fa.f?" up":" down"):"";
+        via.push(E.the+fl);
+        cl={k:"elev",text:"Take "+E.the+ud+fl,short:pick(E.the==="the elevator"?"Elevator"+ud+fl:E.name+ud+fl,"Elevator"+ud+fl,"Take the elevator"),
+          sub:typeof end.to==="string"?place(end.to):"",lm:{kind:"elevator",id:str(end.elev),name:E.name},the:E.the};
+      }else if(kind==="exit"){
+        const e=m&&isObj(m.exit)?m.exit:null,lob=e&&fin(e.x)&&fin(e.z)?LM.find(l=>l.kind==="lobby"&&boxDist(l,e.x,e.z)<=K.lobbyR):null;
+        cl={k:"exit",text:"Go out the front door"+(lob?" through "+lob.the:""),short:"Out the front door",sub:place("campus"),
+          lm:lob?lmRec(lob):{kind:"exit",id:"exit",name:"Front door"},the:lob?lob.the:"the front door"};
+      }else if(kind==="enter"){
+        const p=parseKey(end.to),bn=p?bName(p.b):"";
+        if(bn)via.push(bn);
+        cl={k:"enter",text:bn?"Go into "+bn:"Go inside",short:pick(bn?"Go into "+bn:"","Go inside"),sub:typeof end.to==="string"?place(end.to):"",
+          lm:p&&bn?{kind:"building",id:"bldg:"+p.b,name:bn}:null,the:bn||null};
+      }else if(kind===""){
+        cl={k:"enter",text:str(end.label)||(nextW?"Continue to "+place(nextW):"Keep going"),short:"",sub:nextW?place(nextW):"",lm:null,the:null};
+        cl.short=pick(cl.text,"Keep going");
+      }
+      const closeThe=cl?cl.the:null;
+      // the elevator this leg ends at (its room, else its spot)
+      let lift=null;
+      if(kind==="elev"){
+        const e=m&&Array.isArray(m.elevators)?m.elevators.find(x=>isObj(x)&&x.id===end.elev):null;
+        lift=LM.find(l=>l.kind==="elevator"&&l.id==="room:"+str(end.elev))||(e&&fin(e.x)&&fin(e.z)?{x0:e.x,z0:e.z,x1:e.x,z1:e.z}:null);
+      }
+      // never named on this leg: the destination, what the hand-over names, on the way out the front door (the hand-over says
+      // it), and on the way to an elevator ride any elevator or anything within K.elevR of the one you take ('Take Elevator A' says it)
+      const taken=l=>isDest(l)||l.the===closeThe||kind==="exit"&&l.kind==="exit"||
+        kind==="elev"&&(l.kind==="elevator"||!!lift&&boxGap(l,lift)<=K.elevR);
+      const pre=[];   // this leg's steps before numbering; text may wait for the distance to the next step
+      const toInfo=()=>destInfo(m,to,C.P.length?C.P[C.P.length-1]:null);
+      if(C.P.length>1&&L>=K.minLeg){
+        const P=C.P,P0=P[0],E=P[P.length-1],G=groups(C),walkTo=w==="campus"&&kind==="enter";
+        // 1. the start: bend groups that begin in the first K.early metres fold into it, so its chord reaches past them.
+        //    By the group's first bend, not its anchor (the biggest bend): a jog across the 2 m mark folds in too. A real
+        //    turn there (K.minTurn or more, anchored past K.early) stays a turn of its own.
+        const fold=g=>g.s0<K.early&&(g.s<K.early||Math.abs(g.deg)<K.minTurn);
+        let s0=0;for(const g of G)if(fold(g))s0=Math.max(s0,g.s1);
+        const pe=pointAt(C,Math.min(L,Math.max(K.chord,s0+K.chord)));
+        let d0=[pe[0]-P0[0],pe[1]-P0[1]];
+        if(!(Math.hypot(d0[0],d0[1])>1e-9))d0=[P[1][0]-P0[0],P[1][1]-P0[1]];
+        const c=compass(d0[0],d0[1])||"north";
+        const st={k:"start",s:0,at:P0,head:bearing(d0[0],d0[1]),side:null,deg:0,lm:null,the:null,
+          sub:li===0?(fromLabel?"Start"+DOT+fromLabel:""):fromPh?"From "+fromPh:""};
+        if(walkTo){   // outside, between buildings: one step to the next door (the turns around the lots are noise)
+          const p=parseKey(end.to),bn=p&&bName(p.b)||"the next building";
+          const fl=LM.find(l=>l.id==="plaza"&&!taken(l)&&!seen(l)&&P.some((q,i)=>i>0&&segDist(l.cx,l.cz,P[i-1],q)<=K.flagR));
+          if(fl){st.lm=lmRec(fl);st.the=fl.the;st.mark=fl}
+          st.text=dt=>"Walk"+(fl?" past "+fl.the:"")+" to "+bn+(dt?", "+dt:"");
+          st.short=pick("Walk to "+bn,"Walk to the building");
+          st.deg=a0!==null?Math.round(turn(dirOf(a0),d0)):st.head;
+        }else if(a0!==null){
+          const th=turn(dirOf(a0),d0),ab=Math.abs(th),sd=ab<K.straight?"ahead":ab>=K.behind?"behind":th>0?"right":"left";
+          const tw=sd==="ahead"?"":sd==="behind"?"turn around":"turn "+sd;
+          st.side=sd;st.deg=Math.round(th);
+          st.text=dt=>stepOut?(tw?(dt?"Step out, "+tw+" and go "+dt:"Step out and "+tw):(dt?"Step out and go straight "+dt:"Step out"))
+            :tw?(dt?tw+" and go "+dt:tw):"Go straight"+(dt?" "+dt:"");
+          st.short=pick(stepOut?(tw?"Step out, "+tw:"Step out"):tw||"Go straight");
+        }else{
+          const h=headTo(LM,P0,d0,l=>taken(l)||seen(l));
+          if(h){st.lm=lmRec(h);st.the=h.the;st.mark=h;st.text=dt=>"Head toward "+h.the+(dt?" for "+dt:"");st.short=pick("Head toward "+h.the,"Head "+c)}
+          else{st.text=dt=>"Head "+c+" ("+ON_MAP[c]+")"+(dt?" for "+dt:"");st.short=pick("Head "+c)}
+          st.deg=st.head;
+        }
+        remember(st.mark);pre.push(st);
+        // 2. 'Continue past X', at most one per long straight run [sa, sb]: nothing named lately, nor what the turn at its end
+        //    names (nx), nor anything you are already in, nor what sits right at the arrival (it says enough)
+        const passOn=(sa,sb,nx)=>{
+          if(walkTo||!LM.length||sb-sa<=K.passRun)return null;
+          const ps=pointAt(C,sa);
+          const hit=passBy(C,LM,sa,sb,l=>taken(l)||seen(l)||!!nx&&sameAs(l,nx)||!(boxDist(l,ps[0],ps[1])>0)||
+            kind==="dest"&&sb===L&&boxDist(l,E[0],E[1])<=K.passR);
+          if(!hit)return null;
+          const q0=pointAt(C,hit.s-.5),q1=pointAt(C,hit.s+.5),dir=[q1[0]-q0[0],q1[1]-q0[1]],p=hit.p,l=hit.l;
+          const v=[Math.max(l.x0,Math.min(p[0],l.x1))-p[0],Math.max(l.z0,Math.min(p[1],l.z1))-p[1]];
+          const inside=!(Math.hypot(v[0],v[1])>1e-6),sd=inside?null:turn(dir,v)>0?"right":"left";
+          const text=inside?(l.zone?"Continue through ":"Continue past ")+l.the:"Continue past "+l.the+" on your "+sd;
+          return{k:"pass",s:hit.s,at:p,head:bearing(dir[0],dir[1]),side:sd,deg:0,lm:lmRec(l),the:l.the,mark:l,text,
+            short:pick(inside?(l.zone?"Through ":"Past ")+l.the:"Past "+l.the+" on your "+sd,"Past "+l.the,"Past "+l.name,"Keep going"),sub:""};
+        };
+        // 3. turns: grouped bends of K.minTurn or more, not folded into the start nor in the last K.tail metres. Worked out in
+        //    the order they are said (the run's pass, then the turn), so what one step names the next K.recent steps do not:
+        //    a turn whose best landmark was just named takes the next best, or none ('Turn left').
+        const TG=walkTo?[]:G.filter(g=>!fold(g)&&g.s>=K.early&&g.s<=L-K.tail&&Math.abs(g.deg)>=K.minTurn);
+        let sa=0;
+        for(let i=0;i<=TG.length;i++){
+          const g=TG[i],sb=g?g.s:L;   // past the last turn: the run to the leg's end
+          let t=null,hit=null;
+          if(g){
+            const at=P[g.k],pb=pointAt(C,g.s-K.chord),pa=pointAt(C,g.s+K.chord);
+            hit=lmNear(LM,at[0],at[1],[at[0]-pb[0],at[1]-pb[1]],l=>taken(l)||seen(l));
+            const ab=Math.abs(g.deg),sd=g.deg>0?"right":"left";
+            const verb=ab>=K.sharp?"Turn around":ab>=K.turn?"Make a sharp "+sd:ab>=K.bear?"Turn "+sd:"Bear "+sd;
+            const ph=hit?" "+(hit.d<=0&&hit.l.zone?"in":"at")+" "+hit.l.the:"";
+            t={k:"turn",s:g.s,at,head:bearing(pa[0]-at[0],pa[1]-at[1]),side:ab>=K.sharp?"behind":sd,deg:Math.round(g.deg),
+              lm:hit?lmRec(hit.l):null,the:hit?hit.l.the:null,text:verb+ph,short:pick(verb+ph,verb),sub:""};
+          }
+          const ps=passOn(sa,sb,hit?hit.l:null);
+          if(ps){pre.push(ps);remember(ps.mark)}
+          if(t){pre.push(t);remember(hit&&hit.l)}
+          sa=sb;
+        }
+        pre.sort((a,b)=>a.s-b.s);
+        // 4. the leg's end: the arrival (side from the approach chord), or the hand-over
+        if(kind==="dest"){
+          const pb=pointAt(C,L-K.chord),d=[E[0]-pb[0],E[1]-pb[1]],I=toInfo(),v=I.tgt?[I.tgt[0]-E[0],I.tgt[1]-E[1]]:null,sd=sideOf(d,v);
+          const text=I.subj?(sd?cap(I.subj)+" "+(I.plural?"are ":"is ")+SIDE[sd]:"You've arrived at "+I.subj):str(end.label)||"You've arrived";
+          const nm=I.alt?[I.subj,...I.alt]:[I.subj,I.name];   // a desk is never cut down to just its person's name
+          pre.push({k:"arrive",s:L,at:E,head:bearing(d[0],d[1]),side:sd,deg:sd?Math.round(turn(d,v)):0,lm:null,the:null,text,
+            short:pick(...(sd?nm:[]).map(x=>x&&x+" "+SIDE[sd]),...(I.alt?nm:[I.name]).map(x=>x&&"Arrive at "+x),"Arrive"),sub:I.sub});
+        }else pre.push(Object.assign({s:L,at:E,head:null,side:null,deg:0},cl));
+      }else{
+        // a leg with no walking (the elevator-pad start, or already there): its hand-over, or 'here'
+        const at=C.P.length?C.P[C.P.length-1]:fin(to.x)&&fin(to.z)&&last?[to.x,to.z]:[0,0];
+        if(kind==="dest"){
+          const I=destInfo(m,to,at),v=I.tgt?[I.tgt[0]-at[0],I.tgt[1]-at[1]]:null,sd=a0!==null?sideOf(dirOf(a0),v):null;
+          const is=I.plural?" are":" is";
+          pre.push({k:"here",s:L,at,head:null,side:sd,deg:sd?Math.round(turn(dirOf(a0),v)):0,lm:null,the:null,
+            text:I.subj?cap(I.subj)+is+" right here"+(sd&&sd!=="ahead"?", "+SIDE[sd]:""):"You're already here",
+            short:pick(...[I.subj,...I.alt||[]].map(x=>x&&x+is+" right here"),"Right here"),sub:I.sub});
+        }else pre.push(Object.assign({s:L,at,head:null,side:null,deg:0},cl));
+      }
+      if(cl&&cl.lm){rec=[];remember({pk:placeKey(cl.lm.name)})}   // a new world: what the hand-over names is the last place said
+      const steps=pre.map((p,i)=>{
+        const nx=pre[i+1],dist=nx?Math.max(0,nx.s-p.s):0,dt=distText(dist),text=tidy(typeof p.text==="function"?p.text(dt):p.text)||"Keep going";
+        return{n:0,li,w,k:p.k,side:p.side||null,deg:p.deg||0,head:fin(p.head)?p.head:null,at:[p.at[0],p.at[1]],s:p.s,dist,distText:dt,
+          lm:p.lm||null,text,short:p.short||fit(text,K.short),sub:str(p.sub)};
+      });
+      legs.push({li,w,place:place(w),short:short(w),len:L,from:fromPh,a:a0===null?null:na(a0),steps});
+      all.push(...steps);
+    }
+    all.forEach((s,i)=>{s.n=i+1});
+    const N=all.length,mins=Math.max(1,Math.ceil((len/K.walk+K.ride*rides)/60));
+    const vt=via.length?", via "+(via.length>1?via.slice(0,-1).join(", ")+" and "+via[via.length-1]:via[0]):"";
+    return{len,mins,rides,legs,steps:all,summary:tidy(Math.round(len)+" m, about "+mins+" minute"+(mins===1?"":"s")+", "+N+" step"+(N===1?"":"s")+vt)};
+  }
+
+  /* ---------------- following, drawing, fitting ---------------- */
+  // the step to show while on leg li, 'along' metres in (NAV.track's along, 0..L):
+  //   the leg's start when it asks for something first (a turn or turning around, a compass heading or a landmark to head
+  //   toward, the walk to the next building) in the first K.next metres, and on up to K.hold when the step after it lies more
+  //   than K.next past that (coming in the front door puts you 1.9 m in, going out 1.7 m); a plain 'Go straight' says less
+  //   than what follows; else the first step more than K.next ahead; the leg's own hand-over or arrival (at s = L) stays up
+  //   to the end of the leg. The step number never goes back as 'along' grows.
+  // The game moves on to the next leg by changing li, so the rest only matters for an along past L + K.next (NAV.track never
+  // gives one): the next leg's first step, or null after the last leg.
+  function next(g,li,along){
+    if(!isObj(g)||!Array.isArray(g.legs))return null;
+    const a=fin(along)?along:0,i=fin(li)?Math.max(0,Math.floor(li)):0,leg=g.legs[i];
+    if(isObj(leg)&&Array.isArray(leg.steps)&&leg.steps.length){
+      const f=leg.steps[0],nx=leg.steps[1],hold=Math.max(K.next,K.hold);
+      // the hold never hides the step after the start: only when that step lies beyond the hold (and K.next past it)
+      if(isObj(f)&&f.k==="start"&&f.side!=="ahead"&&(a<=K.next||a<=hold&&!(isObj(nx)&&fin(nx.s)&&nx.s<=hold+K.next)))return f;
+      for(const s of leg.steps)if(isObj(s)&&s.s>a+K.next)return s;
+      const c=leg.steps[leg.steps.length-1];
+      if(isObj(c)&&CLOSE.has(c.k)&&c.s+K.next>=a)return c;
+    }
+    for(let j=i+1;j<g.legs.length;j++){const l=g.legs[j];if(isObj(l)&&Array.isArray(l.steps)&&l.steps.length)return l.steps[0]}
+    return null;
+  }
+  // a flat ribbon under a path: a left and a right edge vertex per path vertex, mitred up to 2x the width across;
+  // a sharper join (a turn over 120 degrees) squares off both sides there and fills the outside of the bend with a bevel,
+  // so the ribbon keeps its width round the corner. -> { pos: Float32Array [x,z, x,z, ...], idx: Uint16Array } | null
+  function ribbon(pts,width){
+    const P=[];
+    if(Array.isArray(pts))for(const p of pts){
+      const [x,z]=xz(p);if(!fin(x)||!fin(z))continue;
+      const q=P[P.length-1];if(q&&Math.hypot(x-q[0],z-q[1])<1e-4)continue;
+      P.push([x,z]);
+    }
+    const n=P.length;
+    if(n<2||2*n>K.maxV)return null;
+    const h=(fin(width)&&width>0?width:1)/2,V=[],I=[];
+    const unit=(a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);return[dx/l,dz/l]};
+    let j=-1;   // the last edge pair (its left vertex): the next pair joins it with a quad
+    const pair=(p,nx,nz,o)=>{const a=V.length/2;V.push(p[0]-nx*o,p[1]-nz*o,p[0]+nx*o,p[1]+nz*o);if(j>=0)I.push(j,j+1,a,j+1,a+1,a);j=a;return a};
+    for(let i=0;i<n;i++){
+      const din=i>0?unit(P[i-1],P[i]):unit(P[0],P[1]),dout=i<n-1?unit(P[i],P[i+1]):din;
+      const r1=[-din[1],din[0]],r2=[-dout[1],dout[0]];   // right-hand normals: facing (dx,dz), right is (-dz,dx)
+      const mx=r1[0]+r2[0],mz=r1[1]+r2[1],ml=Math.hypot(mx,mz),c=ml>1e-6?(mx*r1[0]+mz*r1[1])/ml:0;   // c = cos(half the turn)
+      if(c>=.5){pair(P[i],mx/ml,mz/ml,h/c);continue}
+      const a=pair(P[i],r1[0],r1[1],h);j=-1;
+      const b=pair(P[i],r2[0],r2[1],h),m=V.length/2;
+      if(ml>1e-6){V.push(P[i][0],P[i][1]);I.push(m,...(turn(din,dout)>0?[b,a]:[a+1,b+1]))}   // a right turn's outside is its left edge
+    }
+    if(V.length/2>K.maxV)return null;
+    const pos=new Float32Array(V),idx=new Uint16Array(I);   // every triangle faces up (+y) once x,z go to 3D
+    for(let i=0;i<pos.length;i++)if(!Number.isFinite(pos[i]))return null;
+    return{pos,idx};
+  }
+  // a box around the points: padded by pad, then grown about its centre to at least minSize each way; null when empty
+  function bounds(pts,pad,minSize){
+    let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
+    if(Array.isArray(pts))for(const p of pts){const [x,z]=xz(p);if(!fin(x)||!fin(z))continue;if(x<x0)x0=x;if(x>x1)x1=x;if(z<z0)z0=z;if(z>z1)z1=z}
+    if(!(x0<=x1&&z0<=z1))return null;
+    const pd=fin(pad)&&pad>0?pad:0,ms=fin(minSize)&&minSize>0?minSize:0;
+    x0-=pd;z0-=pd;x1+=pd;z1+=pd;
+    if(x1-x0<ms){const c=(x0+x1)/2;x0=c-ms/2;x1=c+ms/2}
+    if(z1-z0<ms){const c=(z0+z1)/2;z0=c-ms/2;z1=c+ms/2}
+    return{x0,z0,x1,z1};
+  }
+
+  return{build,next,turn,compass,distText,landmarks,ribbon,bounds,K,
+    _t:{clean,pointAt,groups,parseKey,roomThe,elevPhrase,elevOf,destInfo,standIn,placeKey,sideOf,poss,pick,bearing,lmNear,headTo,passBy}};
+})();
+
 /* ---- importers.js ---- */
 // IMPORT: loading facilities data (seating CSV/TSV exports) and CAD floor plans (DXF, PDF) into the campus.
 // Pure functions except renderPDF (browser only). Never throws on bad data: skips and reports in plain language.
@@ -3548,7 +4257,8 @@ const IMPORT=(()=>{
    A full-screen overlay for drawing one floor: walls, glass, rooms, team areas and desks; lining up a real
    floor-plan image; importing CAD walls (DXF) and facilities desk coordinates. Written for facilities/HR people,
    not CAD experts: everything snaps, everything undoes, and nothing throws on messy data.
-   All pure logic lives in T (exposed as EDITOR._t for node tests). The DOM/canvas layer only runs inside open().
+   All pure logic lives in T (exposed as EDITOR._t for node tests). The DOM/canvas layer only runs inside open();
+   EDITOR.painter(ctx,S,env) lends the floor drawing (no editing overlay) to the directions map.
    Frame (SPEC): meters, origin = plate center, +x east, +z south; yaw a with forward = (-sin a, -cos a). */
 const EDITOR=(()=>{
 
@@ -4345,6 +5055,200 @@ function open(opts){
 }
 function isOpen(){return!!live}
 
+/* ================================================================ floor painter (shared with the directions map) */
+// EDITOR.painter(ctx,S,env): the editor's floor drawing without its editing overlay.
+// S belongs to the caller and is read on every call, never cached: {spec (normalized), model (FloorModel or null),
+// view:{cx,cz,s} (world point at the canvas center, CSS px per meter; may be replaced by a new object), W, H (CSS px), dpr}.
+// env: {root (its CSS variables give the colors), win (for getComputedStyle), teams (as opts.teams), images (asset -> {img,ok})}.
+// paint(C,flags) draws ground to labels; the caller sets ctx.setTransform(dpr,0,0,dpr,0,0) first.
+// flags {grid,plan,zoneSub,emptyZone} all default to true; false drops the 1/5 m grid, the traced plan image,
+// the zone arrangement line and the "No team yet" label.
+function makePainter(ctx,S,env){
+  env=env&&typeof env==="object"?env:{};
+  const win=env.win,root=env.root,teams=env.teams&&typeof env.teams==="object"?env.teams:{};
+  const images=env.images&&typeof env.images.get==="function"?env.images:new Map();
+  const toS=(x,z)=>[(x-S.view.cx)*S.view.s+S.W/2,(z-S.view.cz)*S.view.s+S.H/2];
+  const toW=(sx,sy)=>[(sx-S.W/2)/S.view.s+S.view.cx,(sy-S.H/2)/S.view.s+S.view.cz];
+  const tcache=new Map();
+  function tcol(team){const k=str(team).toLowerCase();if(!tcache.has(k))tcache.set(k,teamColor(teams,str(team)));return tcache.get(k)}
+  function arrLabel(z){return z.arr?ARR_NAMES[z.arr]:"Team default · "+ARR_NAMES[teamArr(teams,z.team)]}
+  // team colors: the built floor's own colors win over the palette guess
+  function seed(m){tcache.clear();arr(m&&m.teams).forEach(t=>{if(t&&t.team&&HEX.test(str(t.color)))tcache.set(str(t.team).toLowerCase(),str(t.color))})}
+  // label fits are cached so panning measures nothing; nothing is cached while a web font loads, and any change of
+  // font status drops the cache (checked on every fit, so the map's own labels and pills are covered without paint())
+  const fits=new Map();let fontsWere="loaded";
+  function fontStatus(){try{const f=win&&win.document&&win.document.fonts;return f&&f.status||"loaded"}catch(_){return"loaded"}}
+  function colors(){
+    const cs=win&&root&&win.getComputedStyle?win.getComputedStyle(root):null,g=(n,d)=>(cs&&cs.getPropertyValue(n)||"").trim()||d;
+    const ground=g("--ground","#EEF0EA"),dark=isDark(ground);
+    return{ground,dark,ink:g("--ink",dark?"#EEF0F7":"#1F2421"),muted:g("--muted","#5D655F"),line:g("--line","rgba(31,36,33,.14)"),accent:g("--accent","#E4572E"),
+      plate:g("--btn",dark?"rgba(255,255,255,.06)":"#fff"),display:g("--display","system-ui,sans-serif"),mono:g("--mono","ui-monospace,monospace"),
+      glass:dark?"#6CB4FF":"#2F80D1",danger:dark?"#FF8A80":"#D23B3B",ramp:"#E8B43A",exit:dark?"#4CD08A":"#1F9D57",plant:dark?"#5FBF6A":"#4E9A57"};
+  }
+  function rotRect(x,z,w,d,a){
+    const p=toS(x,z),s=S.view.s,c=Math.cos(a),n=Math.sin(a),hw=w*s/2,hd=d*s/2;
+    const P=(lx,lz)=>[p[0]+lx*c+lz*n,p[1]-lx*n+lz*c];
+    const q=[P(-hw,-hd),P(hw,-hd),P(hw,hd),P(-hw,hd)];
+    ctx.moveTo(q[0][0],q[0][1]);for(let k=1;k<4;k++)ctx.lineTo(q[k][0],q[k][1]);ctx.closePath();
+  }
+  function segPath(list){for(const g of list){const a=toS(g[0],g[1]),b=toS(g[2],g[3]);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1])}}
+  function fitText(t,maxW){
+    t=str(t);if(!t)return"";if(!maxW)return t;
+    const st=fontStatus();if(st!==fontsWere){fits.clear();fontsWere=st}
+    if(st!=="loaded")return fitNow(t,maxW);
+    const k=ctx.font+"|"+t+"|"+maxW;let r=fits.get(k);
+    if(r===undefined){r=fitNow(t,maxW);if(fontStatus()!=="loaded")return r;if(fits.size>2000)fits.clear();fits.set(k,r)}   // measuring can start a load
+    return r;
+  }
+  function fitNow(t,maxW){
+    if(ctx.measureText(t).width<=maxW)return t;
+    if(maxW<14)return"";
+    let lo=0,hi=t.length;while(lo<hi){const mid=(lo+hi+1)>>1;if(ctx.measureText(t.slice(0,mid)+"…").width<=maxW)lo=mid;else hi=mid-1}
+    return lo>=2?t.slice(0,lo)+"…":"";
+  }
+  function drawLabels(C,labels){
+    ctx.textBaseline="middle";ctx.lineJoin="round";
+    for(const L of labels){
+      ctx.font=L.font;const t=fitText(L.text,L.maxW);if(!t)continue;
+      ctx.textAlign=L.align||"center";ctx.lineWidth=3;ctx.strokeStyle=C.ground;ctx.strokeText(t,L.x,L.y);ctx.fillStyle=L.color;ctx.fillText(t,L.x,L.y);
+    }
+  }
+  function paint(C,flags){
+    const F=flags||{},s=S.view.s,W=S.W,H=S.H,sp=S.spec;
+    ctx.globalAlpha=1;ctx.setLineDash([]);ctx.lineCap="butt";
+    ctx.fillStyle=C.ground;ctx.fillRect(0,0,W,H);
+    const v0=toW(0,0),v1=toW(W,H);
+    const vis=(x0,z0,x1,z1)=>x1>=v0[0]&&x0<=v1[0]&&z1>=v0[1]&&z0<=v1[1];
+    const hw=sp.w/2,hd=sp.d/2,P0=toS(-hw,-hd);
+    ctx.fillStyle=C.plate;ctx.fillRect(P0[0],P0[1],sp.w*s,sp.d*s);
+    // plan image
+    if(sp.plan&&F.plan!==false){
+      const p=sp.plan,q=toS(p.x,p.z),rec=images.get(p.asset);
+      if(rec&&rec.ok){ctx.globalAlpha=clamp(p.opacity,.05,1);try{ctx.drawImage(rec.img,q[0],q[1],p.w*s,p.d*s)}catch(_){}ctx.globalAlpha=1}
+      else{ctx.setLineDash([4,4]);ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.strokeRect(q[0],q[1],p.w*s,p.d*s);ctx.setLineDash([])}
+    }
+    // grid: 1 m minor (when it is at least 7 px apart), 5 m major, inside the plate
+    if(F.grid!==false){
+      const x0=Math.max(-hw,v0[0]),x1=Math.min(hw,v1[0]),z0=Math.max(-hd,v0[1]),z1=Math.min(hd,v1[1]);
+      if(x1>x0&&z1>z0){
+        const lines=(step,skip)=>{ctx.beginPath();
+          for(let x=Math.ceil(x0/step)*step;x<=x1;x+=step){if(skip&&Math.round(x)%skip===0)continue;const X=Math.round(toS(x,0)[0])+.5;ctx.moveTo(X,toS(0,z0)[1]);ctx.lineTo(X,toS(0,z1)[1])}
+          for(let z=Math.ceil(z0/step)*step;z<=z1;z+=step){if(skip&&Math.round(z)%skip===0)continue;const Z=Math.round(toS(0,z)[1])+.5;ctx.moveTo(toS(x0,0)[0],Z);ctx.lineTo(toS(x1,0)[0],Z)}
+          ctx.stroke()};
+        ctx.strokeStyle=C.line;ctx.lineWidth=1;
+        if(s>=7){ctx.globalAlpha=.55;lines(1,5);ctx.globalAlpha=1}
+        if(s*5>=7){ctx.globalAlpha=1;lines(5,0)}
+      }
+    }
+    const labels=[];
+    // zones
+    sp.zones.forEach(z=>{
+      const r=rectOf(z);if(!vis(r.x0,r.z0,r.x1,r.z1))return;
+      const col=tcol(z.team),a=toS(r.x0,r.z0),w=z.w*s,d=z.d*s;
+      ctx.globalAlpha=.2;ctx.fillStyle=col;ctx.fillRect(a[0],a[1],w,d);ctx.globalAlpha=1;
+      ctx.setLineDash([6,4]);ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.strokeRect(a[0]+.75,a[1]+.75,Math.max(0,w-1.5),Math.max(0,d-1.5));ctx.setLineDash([]);
+      if(w>48&&d>26){
+        if(z.team||F.emptyZone!==false)labels.push({text:z.team||"No team yet",x:a[0]+6,y:a[1]+11,font:`700 12px ${C.display}`,color:C.ink,align:"left",maxW:w-12});
+        if(d>44&&F.zoneSub!==false)labels.push({text:arrLabel(z),x:a[0]+6,y:a[1]+26,font:`500 11px ${C.display}`,color:C.muted,align:"left",maxW:w-12});
+      }
+    });
+    drawModel(C,vis,labels);
+    // rooms
+    sp.rooms.forEach(r=>{
+      const q=rectOf(r);if(!vis(q.x0,q.z0,q.x1,q.z1))return;
+      const col=ROOM_COLOR[r.type]||C.muted,a=toS(q.x0,q.z0),w=r.w*s,d=r.d*s,solid=!r.door&&r.type!=="open";
+      if(r.type!=="open"){ctx.globalAlpha=solid?.22:.07;ctx.fillStyle=col;ctx.fillRect(a[0],a[1],w,d);ctx.globalAlpha=1}
+      ctx.beginPath();
+      if(r.type==="elevator"){ctx.moveTo(a[0],a[1]);ctx.lineTo(a[0]+w,a[1]+d);ctx.moveTo(a[0]+w,a[1]);ctx.lineTo(a[0],a[1]+d)}
+      if(r.type==="stairs"){const along=r.w>=r.d,n=Math.min(40,Math.floor((along?r.w:r.d)/.3));for(let k=1;k<n;k++){const f=k/n;if(along){ctx.moveTo(a[0]+w*f,a[1]);ctx.lineTo(a[0]+w*f,a[1]+d)}else{ctx.moveTo(a[0],a[1]+d*f);ctx.lineTo(a[0]+w,a[1]+d*f)}}}
+      ctx.strokeStyle=col;ctx.globalAlpha=.55;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1;
+      ctx.beginPath();segPath(roomOutline(r));
+      ctx.strokeStyle=col;ctx.lineWidth=clamp(.12*s,1.5,5);if(r.type==="open")ctx.setLineDash([5,4]);ctx.stroke();ctx.setLineDash([]);
+      if(r.type==="elevator"&&r.door){   // closed elevator doors: a thick 1 m bar in the middle of the door side
+        const m={n:[r.x,q.z0],s:[r.x,q.z1],e:[q.x1,r.z],w:[q.x0,r.z]}[r.door],ax=r.door==="n"||r.door==="s",c=toS(m[0],m[1]);
+        ctx.beginPath();ctx.moveTo(c[0]-(ax?.5*s:0),c[1]-(ax?0:.5*s));ctx.lineTo(c[0]+(ax?.5*s:0),c[1]+(ax?0:.5*s));ctx.lineWidth=clamp(.3*s,2.5,8);ctx.stroke();
+      }
+      if(w>30&&d>16){
+        labels.push({text:r.name||ROOM_NAME[r.type],x:a[0]+w/2,y:a[1]+d/2-(d>40?6:0),font:`700 12px ${C.display}`,color:C.ink,maxW:w-6});
+        if(d>40&&r.name)labels.push({text:(ROOM_NAME[r.type]||"").replace(/ \(.*\)$/,"")+(r.type==="office"?" · "+r.id:""),x:a[0]+w/2,y:a[1]+d/2+9,font:`500 10px ${C.mono}`,color:C.muted,maxW:w-6});
+      }
+    });
+    // walls and glass
+    ctx.lineCap="round";
+    if(sp.walls.length){ctx.beginPath();segPath(sp.walls);ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(2,.15*s);ctx.stroke()}
+    if(sp.glass.length){
+      ctx.beginPath();segPath(sp.glass);ctx.strokeStyle=C.glass;const lw=Math.max(2,.1*s);ctx.lineWidth=lw;ctx.stroke();
+      if(lw>=5){ctx.beginPath();segPath(sp.glass);ctx.strokeStyle=C.plate==="#fff"?"#fff":C.ground;ctx.lineWidth=lw*.35;ctx.stroke()}
+    }
+    ctx.lineCap="butt";
+    // explicit desks: outline + facing tick (the model draws their fill)
+    ctx.beginPath();
+    for(const d of sp.desks){if(!vis(d.x-1,d.z-1,d.x+1,d.z+1))continue;rotRect(d.x,d.z,DESK_W,DESK_D,d.a)}
+    ctx.strokeStyle=C.ink;ctx.lineWidth=1.5;ctx.stroke();
+    if(s>=10){
+      ctx.beginPath();
+      for(const d of sp.desks){if(!vis(d.x-1,d.z-1,d.x+1,d.z+1))continue;const c=toS(d.x,d.z),fx=-Math.sin(d.a),fz=-Math.cos(d.a),L=DESK_D*.45*s;
+        ctx.moveTo(c[0]+fx*L,c[1]+fz*L);ctx.lineTo(c[0]-fz*L*.45,c[1]+fx*L*.45);ctx.lineTo(c[0]+fz*L*.45,c[1]-fx*L*.45);ctx.closePath()}
+      ctx.fillStyle=C.ink;ctx.fill();
+    }
+    // exterior shell
+    ctx.beginPath();segPath(plateOutline(sp));ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(2.5,.3*s);ctx.lineCap="square";ctx.stroke();ctx.lineCap="butt";
+    if(sp.door){
+      const dr=sp.door,along=dr.side==="n"||dr.side==="s",L=along?sp.w:sp.d,gw=clamp(dr.w,.5,L),c=clamp(dr.at,-L/2+gw/2,L/2-gw/2);
+      const pt=along?[c,dr.side==="n"?-hd-1.2:hd+1.2]:[dr.side==="w"?-hw-1.2:hw+1.2,c],q=toS(pt[0],pt[1]);
+      labels.push({text:"Entrance",x:q[0],y:q[1],font:`700 11px ${C.display}`,color:C.exit});
+    }
+    drawLabels(C,labels);
+  }
+  function drawModel(C,vis,labels){
+    const m=S.model;if(!m)return;const s=S.view.s;
+    // partitions (cubicle / office walls generated by the layout)
+    const parts=arr(m.walls).filter(w=>w&&w.kind==="part"&&[w.x1,w.z1,w.x2,w.z2].every(isNum));
+    if(parts.length){ctx.beginPath();segPath(parts.map(w=>[w.x1,w.z1,w.x2,w.z2]));ctx.strokeStyle=C.muted;ctx.globalAlpha=.6;ctx.lineWidth=Math.max(1,.06*s);ctx.stroke();ctx.globalAlpha=1}
+    // furniture & equipment
+    const rects=new Path2D(),rounds=new Path2D(),plants=new Path2D();
+    for(const it of arr(m.items)){
+      if(!it||!isNum(it.x)||!isNum(it.z)||it.t==="elevdoor")continue;
+      const w=Math.max(.1,num(it.w,.5)),d=Math.max(.1,num(it.d,w)),r=Math.max(w,d);
+      if(!vis(it.x-r,it.z-r,it.x+r,it.z+r))continue;
+      const c=toS(it.x,it.z);
+      if(it.t==="plant"){plants.moveTo(c[0]+w/2*s,c[1]);plants.arc(c[0],c[1],Math.max(1.5,w/2*s),0,2*PI)}
+      else if(it.t==="table"){rounds.moveTo(c[0]+w/2*s,c[1]);rounds.arc(c[0],c[1],Math.max(1.5,w/2*s),0,2*PI)}
+      else{
+        const a=num(it.a,0),cc=Math.cos(a),nn=Math.sin(a),hw=w*s/2,hd=d*s/2,Q=(lx,lz)=>[c[0]+lx*cc+lz*nn,c[1]-lx*nn+lz*cc],k=[Q(-hw,-hd),Q(hw,-hd),Q(hw,hd),Q(-hw,hd)];
+        rects.moveTo(k[0][0],k[0][1]);for(let j=1;j<4;j++)rects.lineTo(k[j][0],k[j][1]);rects.closePath();
+      }
+    }
+    ctx.fillStyle=C.muted;ctx.globalAlpha=.16;ctx.fill(rects);ctx.fill(rounds);ctx.globalAlpha=.55;ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.stroke(rects);ctx.stroke(rounds);
+    ctx.globalAlpha=.75;ctx.fillStyle=C.plant;ctx.fill(plants);ctx.globalAlpha=1;
+    // chairs
+    if(s>=8){
+      const ch=new Path2D();
+      for(const c of arr(m.chairs)){if(!c||!isNum(c.x)||!isNum(c.z)||!vis(c.x-.3,c.z-.3,c.x+.3,c.z+.3))continue;const p=toS(c.x,c.z);ch.moveTo(p[0]+.22*s,p[1]);ch.arc(p[0],p[1],.22*s,0,2*PI)}
+      ctx.fillStyle=C.muted;ctx.globalAlpha=.35;ctx.fill(ch);ctx.globalAlpha=1;
+    }
+    // desks: occupied ones filled with the team color (darker), open ones hollow
+    const people=arr(m.people);
+    for(const d of arr(m.desks)){
+      if(!d||!isNum(d.x)||!isNum(d.z))continue;
+      const w=Math.max(.2,num(d.w,DESK_W)),dd=Math.max(.2,num(d.dd,DESK_D)),r=Math.max(w,dd);
+      if(!vis(d.x-r,d.z-r,d.x+r,d.z+r))continue;
+      const occ=isNum(d.person)&&d.person>=0,per=occ?people[d.person]:null;
+      ctx.beginPath();rotRect(d.x,d.z,w,dd,num(d.a,0));
+      if(occ){ctx.fillStyle=tcol(d.team||(per&&per.team));ctx.globalAlpha=.85;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=C.ink;ctx.globalAlpha=.45;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1}
+      else{ctx.fillStyle=C.plate;ctx.fill();ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.stroke()}
+      if(s>=30&&per&&per.name){const p=toS(d.x,d.z);labels.push({text:shortName(per.name,s>=70),x:p[0],y:p[1],font:`600 10px ${C.display}`,color:C.ink,maxW:Math.max(w,dd)*s-4})}
+    }
+    // elevator pads, exit pad, coffee pickup, ramps
+    for(const e of arr(m.elevators)){const p=e&&e.pad;if(!p||!isNum(p.x)||!isNum(p.z))continue;const c=toS(p.x,p.z);ctx.beginPath();ctx.arc(c[0],c[1],num(p.r,1)*s,0,2*PI);ctx.setLineDash([4,3]);ctx.strokeStyle=C.ink;ctx.globalAlpha=.6;ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1}
+    if(m.exit&&isNum(m.exit.x)&&isNum(m.exit.z)){const c=toS(m.exit.x,m.exit.z);ctx.beginPath();ctx.arc(c[0],c[1],num(m.exit.r,1.2)*s,0,2*PI);ctx.fillStyle=C.exit;ctx.globalAlpha=.2;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=C.exit;ctx.lineWidth=1.5;ctx.stroke()}
+    const pk=m.kitchen&&m.kitchen.pickup;
+    if(pk&&isNum(pk.x)&&isNum(pk.z)){const c=toS(pk.x,pk.z);ctx.beginPath();ctx.arc(c[0],c[1],num(pk.r,.9)*s,0,2*PI);ctx.strokeStyle="#A0522D";ctx.setLineDash([3,3]);ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([])}
+    for(const r of arr(m.ramps)){if(!r||!isNum(r.x)||!isNum(r.z))continue;const L=num(r.len,1.4),Wd=num(r.w,1.2);ctx.beginPath();rotRect(r.x,r.z,r.ax==="z"?Wd:L,r.ax==="z"?L:Wd,0);ctx.fillStyle=C.ramp;ctx.globalAlpha=.7;ctx.fill();ctx.globalAlpha=1}
+  }
+  return{toS,toW,colors,paint,seed,tcol,arrLabel,drawLabels,fitText,rotRect,segPath};
+}
+
 function makeEditor(opts){
   const doc=document,win=window;
   injectStyle();
@@ -4415,12 +5319,8 @@ function makeEditor(opts){
   const sameSel=(a,b)=>!!a&&!!b&&a.kind===b.kind&&a.i===b.i||!a&&!b;
   const later=(fn,ms)=>{const id=setTimeout(()=>{S.timers.delete(id);if(S.alive)fn()},ms);S.timers.add(id);return id};
   const tapWord=t=>COARSE?t.replace(/\bClick\b/g,"Tap").replace(/\bclick\b/g,"tap"):t;
-  const toS=(x,z)=>[(x-S.view.cx)*S.view.s+S.W/2,(z-S.view.cz)*S.view.s+S.H/2];
-  const toW=(sx,sy)=>[(sx-S.W/2)/S.view.s+S.view.cx,(sy-S.H/2)/S.view.s+S.view.cz];
+  const P=makePainter(ctx,S,{root,win,teams,images}),{toS,toW,colors,rotRect,segPath,fitText,drawLabels}=P;
   const evPos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-  const tcache=new Map();
-  function tcol(team){const k=str(team).toLowerCase();if(!tcache.has(k))tcache.set(k,teamColor(teams,str(team)));return tcache.get(k)}
-  function arrLabel(z){return z.arr?ARR_NAMES[z.arr]:"Team default · "+ARR_NAMES[teamArr(teams,z.team)]}
   // roster desk numbers set the numbering pattern; ids the preview invented for auto desks are only avoided
   function nextDeskId(sp){return suggestDeskId(sp,roster.map(r=>r.desk),arr(S.model&&S.model.desks).map(d=>d&&d.id))}
   function ends(){if(S.endsRev!==S.rev){S.ends=collectEnds(S.spec);S.endsRev=S.rev}return S.ends}
@@ -4460,8 +5360,7 @@ function makeEditor(opts){
   function runBuild(){
     if(!S.alive)return;
     S.lastBuild=performance.now();
-    try{const m=opts.build(clone(S.spec));S.model=m&&typeof m==="object"?m:null;S.modelErr=null;tcache.clear();
-      arr(S.model&&S.model.teams).forEach(t=>{if(t&&t.team&&HEX.test(str(t.color)))tcache.set(str(t.team).toLowerCase(),str(t.color))})}
+    try{const m=opts.build(clone(S.spec));S.model=m&&typeof m==="object"?m:null;S.modelErr=null;P.seed(S.model)}
     catch(err){S.modelErr=msgOf(err)||"error"}
     invalidate();refreshPanel();
   }
@@ -5485,168 +6384,11 @@ function makeEditor(opts){
   }
 
   /* ---------- drawing ---------- */
-  function colors(){
-    const cs=win.getComputedStyle(root),g=(n,d)=>(cs.getPropertyValue(n)||"").trim()||d;
-    const ground=g("--ground","#EEF0EA"),dark=isDark(ground);
-    return{ground,dark,ink:g("--ink",dark?"#EEF0F7":"#1F2421"),muted:g("--muted","#5D655F"),line:g("--line","rgba(31,36,33,.14)"),accent:g("--accent","#E4572E"),
-      plate:g("--btn",dark?"rgba(255,255,255,.06)":"#fff"),display:g("--display","system-ui,sans-serif"),mono:g("--mono","ui-monospace,monospace"),
-      glass:dark?"#6CB4FF":"#2F80D1",danger:dark?"#FF8A80":"#D23B3B",ramp:"#E8B43A",exit:dark?"#4CD08A":"#1F9D57",plant:dark?"#5FBF6A":"#4E9A57"};
-  }
-  function rotRect(x,z,w,d,a){
-    const p=toS(x,z),s=S.view.s,c=Math.cos(a),n=Math.sin(a),hw=w*s/2,hd=d*s/2;
-    const P=(lx,lz)=>[p[0]+lx*c+lz*n,p[1]-lx*n+lz*c];
-    const q=[P(-hw,-hd),P(hw,-hd),P(hw,hd),P(-hw,hd)];
-    ctx.moveTo(q[0][0],q[0][1]);for(let k=1;k<4;k++)ctx.lineTo(q[k][0],q[k][1]);ctx.closePath();
-  }
-  function segPath(list){for(const g of list){const a=toS(g[0],g[1]),b=toS(g[2],g[3]);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1])}}
-  function fitText(t,maxW){
-    t=str(t);if(!t)return"";if(!maxW||ctx.measureText(t).width<=maxW)return t;
-    if(maxW<14)return"";
-    let lo=0,hi=t.length;while(lo<hi){const mid=(lo+hi+1)>>1;if(ctx.measureText(t.slice(0,mid)+"…").width<=maxW)lo=mid;else hi=mid-1}
-    return lo>=2?t.slice(0,lo)+"…":"";
-  }
-  function drawLabels(C,labels){
-    ctx.textBaseline="middle";ctx.lineJoin="round";
-    for(const L of labels){
-      ctx.font=L.font;const t=fitText(L.text,L.maxW);if(!t)continue;
-      ctx.textAlign=L.align||"center";ctx.lineWidth=3;ctx.strokeStyle=C.ground;ctx.strokeText(t,L.x,L.y);ctx.fillStyle=L.color;ctx.fillText(t,L.x,L.y);
-    }
-  }
   function draw(){
     S.raf=0;
     if(!S.alive||S.W<2||S.H<2)return;
-    const C=colors(),s=S.view.s,W=S.W,H=S.H,sp=S.spec;
-    ctx.setTransform(S.dpr,0,0,S.dpr,0,0);ctx.globalAlpha=1;ctx.setLineDash([]);ctx.lineCap="butt";
-    ctx.fillStyle=C.ground;ctx.fillRect(0,0,W,H);
-    const v0=toW(0,0),v1=toW(W,H);
-    const vis=(x0,z0,x1,z1)=>x1>=v0[0]&&x0<=v1[0]&&z1>=v0[1]&&z0<=v1[1];
-    const hw=sp.w/2,hd=sp.d/2,P0=toS(-hw,-hd);
-    ctx.fillStyle=C.plate;ctx.fillRect(P0[0],P0[1],sp.w*s,sp.d*s);
-    // plan image
-    if(sp.plan){
-      const p=sp.plan,q=toS(p.x,p.z),rec=images.get(p.asset);
-      if(rec&&rec.ok){ctx.globalAlpha=clamp(p.opacity,.05,1);try{ctx.drawImage(rec.img,q[0],q[1],p.w*s,p.d*s)}catch(_){}ctx.globalAlpha=1}
-      else{ctx.setLineDash([4,4]);ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.strokeRect(q[0],q[1],p.w*s,p.d*s);ctx.setLineDash([])}
-    }
-    // grid: 1 m minor (when it is at least 7 px apart), 5 m major, inside the plate
-    {
-      const x0=Math.max(-hw,v0[0]),x1=Math.min(hw,v1[0]),z0=Math.max(-hd,v0[1]),z1=Math.min(hd,v1[1]);
-      if(x1>x0&&z1>z0){
-        const lines=(step,skip)=>{ctx.beginPath();
-          for(let x=Math.ceil(x0/step)*step;x<=x1;x+=step){if(skip&&Math.round(x)%skip===0)continue;const X=Math.round(toS(x,0)[0])+.5;ctx.moveTo(X,toS(0,z0)[1]);ctx.lineTo(X,toS(0,z1)[1])}
-          for(let z=Math.ceil(z0/step)*step;z<=z1;z+=step){if(skip&&Math.round(z)%skip===0)continue;const Z=Math.round(toS(0,z)[1])+.5;ctx.moveTo(toS(x0,0)[0],Z);ctx.lineTo(toS(x1,0)[0],Z)}
-          ctx.stroke()};
-        ctx.strokeStyle=C.line;ctx.lineWidth=1;
-        if(s>=7){ctx.globalAlpha=.55;lines(1,5);ctx.globalAlpha=1}
-        if(s*5>=7){ctx.globalAlpha=1;lines(5,0)}
-      }
-    }
-    const labels=[];
-    // zones
-    sp.zones.forEach(z=>{
-      const r=rectOf(z);if(!vis(r.x0,r.z0,r.x1,r.z1))return;
-      const col=tcol(z.team),a=toS(r.x0,r.z0),w=z.w*s,d=z.d*s;
-      ctx.globalAlpha=.2;ctx.fillStyle=col;ctx.fillRect(a[0],a[1],w,d);ctx.globalAlpha=1;
-      ctx.setLineDash([6,4]);ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.strokeRect(a[0]+.75,a[1]+.75,Math.max(0,w-1.5),Math.max(0,d-1.5));ctx.setLineDash([]);
-      if(w>48&&d>26){
-        labels.push({text:z.team||"No team yet",x:a[0]+6,y:a[1]+11,font:`700 12px ${C.display}`,color:C.ink,align:"left",maxW:w-12});
-        if(d>44)labels.push({text:arrLabel(z),x:a[0]+6,y:a[1]+26,font:`500 11px ${C.display}`,color:C.muted,align:"left",maxW:w-12});
-      }
-    });
-    drawModel(C,vis,labels);
-    // rooms
-    sp.rooms.forEach(r=>{
-      const q=rectOf(r);if(!vis(q.x0,q.z0,q.x1,q.z1))return;
-      const col=ROOM_COLOR[r.type]||C.muted,a=toS(q.x0,q.z0),w=r.w*s,d=r.d*s,solid=!r.door&&r.type!=="open";
-      if(r.type!=="open"){ctx.globalAlpha=solid?.22:.07;ctx.fillStyle=col;ctx.fillRect(a[0],a[1],w,d);ctx.globalAlpha=1}
-      ctx.beginPath();
-      if(r.type==="elevator"){ctx.moveTo(a[0],a[1]);ctx.lineTo(a[0]+w,a[1]+d);ctx.moveTo(a[0]+w,a[1]);ctx.lineTo(a[0],a[1]+d)}
-      if(r.type==="stairs"){const along=r.w>=r.d,n=Math.min(40,Math.floor((along?r.w:r.d)/.3));for(let k=1;k<n;k++){const f=k/n;if(along){ctx.moveTo(a[0]+w*f,a[1]);ctx.lineTo(a[0]+w*f,a[1]+d)}else{ctx.moveTo(a[0],a[1]+d*f);ctx.lineTo(a[0]+w,a[1]+d*f)}}}
-      ctx.strokeStyle=col;ctx.globalAlpha=.55;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1;
-      ctx.beginPath();segPath(roomOutline(r));
-      ctx.strokeStyle=col;ctx.lineWidth=clamp(.12*s,1.5,5);if(r.type==="open")ctx.setLineDash([5,4]);ctx.stroke();ctx.setLineDash([]);
-      if(r.type==="elevator"&&r.door){   // closed elevator doors: a thick 1 m bar in the middle of the door side
-        const m={n:[r.x,q.z0],s:[r.x,q.z1],e:[q.x1,r.z],w:[q.x0,r.z]}[r.door],ax=r.door==="n"||r.door==="s",c=toS(m[0],m[1]);
-        ctx.beginPath();ctx.moveTo(c[0]-(ax?.5*s:0),c[1]-(ax?0:.5*s));ctx.lineTo(c[0]+(ax?.5*s:0),c[1]+(ax?0:.5*s));ctx.lineWidth=clamp(.3*s,2.5,8);ctx.stroke();
-      }
-      if(w>30&&d>16){
-        labels.push({text:r.name||ROOM_NAME[r.type],x:a[0]+w/2,y:a[1]+d/2-(d>40?6:0),font:`700 12px ${C.display}`,color:C.ink,maxW:w-6});
-        if(d>40&&r.name)labels.push({text:(ROOM_NAME[r.type]||"").replace(/ \(.*\)$/,"")+(r.type==="office"?" · "+r.id:""),x:a[0]+w/2,y:a[1]+d/2+9,font:`500 10px ${C.mono}`,color:C.muted,maxW:w-6});
-      }
-    });
-    // walls and glass
-    ctx.lineCap="round";
-    if(sp.walls.length){ctx.beginPath();segPath(sp.walls);ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(2,.15*s);ctx.stroke()}
-    if(sp.glass.length){
-      ctx.beginPath();segPath(sp.glass);ctx.strokeStyle=C.glass;const lw=Math.max(2,.1*s);ctx.lineWidth=lw;ctx.stroke();
-      if(lw>=5){ctx.beginPath();segPath(sp.glass);ctx.strokeStyle=C.plate==="#fff"?"#fff":C.ground;ctx.lineWidth=lw*.35;ctx.stroke()}
-    }
-    ctx.lineCap="butt";
-    // explicit desks: outline + facing tick (the model draws their fill)
-    ctx.beginPath();
-    for(const d of sp.desks){if(!vis(d.x-1,d.z-1,d.x+1,d.z+1))continue;rotRect(d.x,d.z,DESK_W,DESK_D,d.a)}
-    ctx.strokeStyle=C.ink;ctx.lineWidth=1.5;ctx.stroke();
-    if(s>=10){
-      ctx.beginPath();
-      for(const d of sp.desks){if(!vis(d.x-1,d.z-1,d.x+1,d.z+1))continue;const c=toS(d.x,d.z),fx=-Math.sin(d.a),fz=-Math.cos(d.a),L=DESK_D*.45*s;
-        ctx.moveTo(c[0]+fx*L,c[1]+fz*L);ctx.lineTo(c[0]-fz*L*.45,c[1]+fx*L*.45);ctx.lineTo(c[0]+fz*L*.45,c[1]-fx*L*.45);ctx.closePath()}
-      ctx.fillStyle=C.ink;ctx.fill();
-    }
-    // exterior shell
-    ctx.beginPath();segPath(plateOutline(sp));ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(2.5,.3*s);ctx.lineCap="square";ctx.stroke();ctx.lineCap="butt";
-    if(sp.door){
-      const dr=sp.door,along=dr.side==="n"||dr.side==="s",L=along?sp.w:sp.d,gw=clamp(dr.w,.5,L),c=clamp(dr.at,-L/2+gw/2,L/2-gw/2);
-      const pt=along?[c,dr.side==="n"?-hd-1.2:hd+1.2]:[dr.side==="w"?-hw-1.2:hw+1.2,c],q=toS(pt[0],pt[1]);
-      labels.push({text:"Entrance",x:q[0],y:q[1],font:`700 11px ${C.display}`,color:C.exit});
-    }
-    drawLabels(C,labels);
-    drawOverlay(C);
-  }
-  function drawModel(C,vis,labels){
-    const m=S.model;if(!m)return;const s=S.view.s;
-    // partitions (cubicle / office walls generated by the layout)
-    const parts=arr(m.walls).filter(w=>w&&w.kind==="part"&&[w.x1,w.z1,w.x2,w.z2].every(isNum));
-    if(parts.length){ctx.beginPath();segPath(parts.map(w=>[w.x1,w.z1,w.x2,w.z2]));ctx.strokeStyle=C.muted;ctx.globalAlpha=.6;ctx.lineWidth=Math.max(1,.06*s);ctx.stroke();ctx.globalAlpha=1}
-    // furniture & equipment
-    const rects=new Path2D(),rounds=new Path2D(),plants=new Path2D();
-    for(const it of arr(m.items)){
-      if(!it||!isNum(it.x)||!isNum(it.z)||it.t==="elevdoor")continue;
-      const w=Math.max(.1,num(it.w,.5)),d=Math.max(.1,num(it.d,w)),r=Math.max(w,d);
-      if(!vis(it.x-r,it.z-r,it.x+r,it.z+r))continue;
-      const c=toS(it.x,it.z);
-      if(it.t==="plant"){plants.moveTo(c[0]+w/2*s,c[1]);plants.arc(c[0],c[1],Math.max(1.5,w/2*s),0,2*PI)}
-      else if(it.t==="table"){rounds.moveTo(c[0]+w/2*s,c[1]);rounds.arc(c[0],c[1],Math.max(1.5,w/2*s),0,2*PI)}
-      else{
-        const a=num(it.a,0),cc=Math.cos(a),nn=Math.sin(a),hw=w*s/2,hd=d*s/2,Q=(lx,lz)=>[c[0]+lx*cc+lz*nn,c[1]-lx*nn+lz*cc],k=[Q(-hw,-hd),Q(hw,-hd),Q(hw,hd),Q(-hw,hd)];
-        rects.moveTo(k[0][0],k[0][1]);for(let j=1;j<4;j++)rects.lineTo(k[j][0],k[j][1]);rects.closePath();
-      }
-    }
-    ctx.fillStyle=C.muted;ctx.globalAlpha=.16;ctx.fill(rects);ctx.fill(rounds);ctx.globalAlpha=.55;ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.stroke(rects);ctx.stroke(rounds);
-    ctx.globalAlpha=.75;ctx.fillStyle=C.plant;ctx.fill(plants);ctx.globalAlpha=1;
-    // chairs
-    if(s>=8){
-      const ch=new Path2D();
-      for(const c of arr(m.chairs)){if(!c||!isNum(c.x)||!isNum(c.z)||!vis(c.x-.3,c.z-.3,c.x+.3,c.z+.3))continue;const p=toS(c.x,c.z);ch.moveTo(p[0]+.22*s,p[1]);ch.arc(p[0],p[1],.22*s,0,2*PI)}
-      ctx.fillStyle=C.muted;ctx.globalAlpha=.35;ctx.fill(ch);ctx.globalAlpha=1;
-    }
-    // desks: occupied ones filled with the team color (darker), open ones hollow
-    const people=arr(m.people);
-    for(const d of arr(m.desks)){
-      if(!d||!isNum(d.x)||!isNum(d.z))continue;
-      const w=Math.max(.2,num(d.w,DESK_W)),dd=Math.max(.2,num(d.dd,DESK_D)),r=Math.max(w,dd);
-      if(!vis(d.x-r,d.z-r,d.x+r,d.z+r))continue;
-      const occ=isNum(d.person)&&d.person>=0,per=occ?people[d.person]:null;
-      ctx.beginPath();rotRect(d.x,d.z,w,dd,num(d.a,0));
-      if(occ){ctx.fillStyle=tcol(d.team||(per&&per.team));ctx.globalAlpha=.85;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=C.ink;ctx.globalAlpha=.45;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1}
-      else{ctx.fillStyle=C.plate;ctx.fill();ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.stroke()}
-      if(s>=30&&per&&per.name){const p=toS(d.x,d.z);labels.push({text:shortName(per.name,s>=70),x:p[0],y:p[1],font:`600 10px ${C.display}`,color:C.ink,maxW:Math.max(w,dd)*s-4})}
-    }
-    // elevator pads, exit pad, coffee pickup, ramps
-    for(const e of arr(m.elevators)){const p=e&&e.pad;if(!p||!isNum(p.x)||!isNum(p.z))continue;const c=toS(p.x,p.z);ctx.beginPath();ctx.arc(c[0],c[1],num(p.r,1)*s,0,2*PI);ctx.setLineDash([4,3]);ctx.strokeStyle=C.ink;ctx.globalAlpha=.6;ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1}
-    if(m.exit&&isNum(m.exit.x)&&isNum(m.exit.z)){const c=toS(m.exit.x,m.exit.z);ctx.beginPath();ctx.arc(c[0],c[1],num(m.exit.r,1.2)*s,0,2*PI);ctx.fillStyle=C.exit;ctx.globalAlpha=.2;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=C.exit;ctx.lineWidth=1.5;ctx.stroke()}
-    const pk=m.kitchen&&m.kitchen.pickup;
-    if(pk&&isNum(pk.x)&&isNum(pk.z)){const c=toS(pk.x,pk.z);ctx.beginPath();ctx.arc(c[0],c[1],num(pk.r,.9)*s,0,2*PI);ctx.strokeStyle="#A0522D";ctx.setLineDash([3,3]);ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([])}
-    for(const r of arr(m.ramps)){if(!r||!isNum(r.x)||!isNum(r.z))continue;const L=num(r.len,1.4),Wd=num(r.w,1.2);ctx.beginPath();rotRect(r.x,r.z,r.ax==="z"?Wd:L,r.ax==="z"?L:Wd,0);ctx.fillStyle=C.ramp;ctx.globalAlpha=.7;ctx.fill();ctx.globalAlpha=1}
+    ctx.setTransform(S.dpr,0,0,S.dpr,0,0);
+    const C=colors();P.paint(C);drawOverlay(C);
   }
   function handlePx(){return COARSE?12:9}
   function drawOverlay(C){
@@ -5747,7 +6489,7 @@ function makeEditor(opts){
   return inst;
 }
 
-return{open,isOpen,_t:T};
+return{open,isOpen,painter:makePainter,_t:T};
 })();
 
 /* ---- people.js ---- */
@@ -6214,7 +6956,7 @@ const BAKES={"B1-1":{"h":"1kxomwg","K":3.9,"d":11.333324864506721,"f":"B1-1-floo
 /* ---- game-1-core.js ---- */
 /* ===================== game part 1: core (utils, renderer, styles, materials, instancing, sprites, models, fx, audio) ===================== */
 const $=id=>document.getElementById(id);
-function fatal(msg){const f=$("fatal");f.hidden=false;f.querySelector("p").textContent=msg;["bar","start","side","panel","mapwrap","speedo","help","fade"].forEach(id=>{const e=$(id);if(e)e.style.display="none"})}
+function fatal(msg){const f=$("fatal");f.hidden=false;f.querySelector("p").textContent=msg;["bar","start","side","panel","mapwrap","speedo","help","fade","mapScr"].forEach(id=>{const e=$(id);if(e)e.style.display="none"})}
 
 /* ---------- utils ---------- */
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,angDiff=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
@@ -6449,16 +7191,22 @@ const chevMesh=new THREE.InstancedMesh(chevGeo,chevMat,CHEV_N);chevMesh.frustumC
 const GATE_N=40,gateGeo=new THREE.TorusGeometry(1.15,.06,8,40),gateMat=new THREE.MeshBasicMaterial({transparent:true,opacity:.9});
 const gateMesh=new THREE.InstancedMesh(gateGeo,gateMat,GATE_N);gateMesh.frustumCulled=false;gateMesh.count=0;fx.add(gateMesh);
 const gateNext=new THREE.Mesh(new THREE.TorusGeometry(1.2,.11,10,48),new THREE.MeshBasicMaterial({transparent:true,opacity:1}));gateNext.visible=false;fx.add(gateNext);
+// the route in the overview: a ribbon on the floor drawn over everything (walls and desks don't hide it, as on the map),
+// in the accent color with a light (or dark) casing. Its geometry is rebuilt by ribbonFor() in game-3-play.js.
+const ribMat=new THREE.MeshBasicMaterial({transparent:true,opacity:.95,depthTest:false,depthWrite:false,side:THREE.DoubleSide});
+const ribCaseMat=new THREE.MeshBasicMaterial({transparent:true,opacity:.9,depthTest:false,depthWrite:false,side:THREE.DoubleSide});
+const ribMesh=new THREE.Mesh(new THREE.BufferGeometry(),ribMat),ribCase=new THREE.Mesh(new THREE.BufferGeometry(),ribCaseMat);
+for(const m of [ribMesh,ribCase]){m.frustumCulled=false;m.visible=false;m.userData.dyn=true;fx.add(m)}ribCase.renderOrder=3;ribMesh.renderOrder=4;
 // pads on the floor: elevator / exit / building door (rendered per world)
 // route arrows, gates, beacons and particles are signals, not scenery: keep them out of Studio's tone mapping
-[beamM,ringM,mBeamM,mRingM,chevMat,gateMat,gateNext.material,skMat].forEach(m=>m.toneMapped=false);
+[beamM,ringM,mBeamM,mRingM,chevMat,gateMat,gateNext.material,skMat,ribMat,ribCaseMat].forEach(m=>m.toneMapped=false);
 function fxRestyle(){
   smoke.concat(sparks).forEach(p=>p.s.material.toneMapped=false);
   const add=S.skid[2]?THREE.AdditiveBlending:THREE.NormalBlending;skMat.blending=add;skMat.opacity=S.skid[1];skMat.needsUpdate=true;
   smoke.forEach(p=>{p.s.material.blending=S.smoke[2]?THREE.AdditiveBlending:THREE.NormalBlending;p.s.material.needsUpdate=true});
   sparks.forEach(p=>{p.s.material.blending=THREE.AdditiveBlending;p.s.material.needsUpdate=true});
   beamM.color.set(S.acc);ringM.color.set(S.acc);mBeamM.color.set(S.acc);mRingM.color.set(S.acc);
-  chevMat.color.set(S.acc);gateMat.color.set(S.acc);gateMat.opacity=.55;gateNext.material.color.set(S.acc);
+  chevMat.color.set(S.acc);ribMat.color.set(S.acc);ribCaseMat.color.set(S.ui==="dark"?"#07071A":"#FFFFFF");gateMat.color.set(S.acc);gateMat.opacity=.55;gateNext.material.color.set(S.acc);
   chevMat.blending=S.glow||S.depthOnly?THREE.AdditiveBlending:THREE.NormalBlending;chevMat.needsUpdate=true;
 }
 const tags=new THREE.Group();scene.add(tags);
@@ -8618,7 +9366,8 @@ function floor(m){
 function enter(){FX.clear();BAKE.enter();scene.environment=S.hd?environment():null;bootGrace=performance.now()+5000;gpuMs=-1;shDirty=2}
 
 loadKit();
-return{floor,campusItems,enter,warm:warmSoon,restyle:()=>applyQuality(qLevel),shadowSize,
+return{floor,campusItems,enter,warm:warmSoon,grace:ms=>{bootGrace=Math.max(bootGrace,performance.now()+ms)}, // grace: 3D was paused (the directions map); don't judge the first frames
+  restyle:()=>applyQuality(qLevel),shadowSize,
   draw:()=>{shadowsBefore();renderer.shadowMap.needsUpdate=true;if(S.hd&&fxOn)composer.render(1/60);else renderer.render(scene,camera)}, // benchmarks: a moving frame (one shadow pass)
   buildChairs,chairMatrix,chairPaint,mat:roleMat,applyQuality,setQuality,pixelRatio,render,resizeFx,qUI,KIT,LEVELS,
   get quality(){return{mode:qMode,level:LEVELS[qLevel].n,gpuMs,fps,timer:!!TQ,fx:fxOn,msaa:composer&&S&&S.hd?composer.renderTarget1.samples:0,msaaOff}},get passes(){return{composer,gtao,bloom}}};
@@ -9631,6 +10380,7 @@ function setMode(m){
   setHelp();updateLookCard(true);renderStart();
 }
 function flyTo(m,dur){
+  if(mapOpen)closeMap("go");
   audio();if(m==="walk"&&mode==="drive"){const rx=Math.cos(me.h),rz=-Math.sin(me.h);walker.x=clamp(me.x+rx*.7,-PW/2+1,PW/2-1);walker.z=clamp(me.z+rz*.7,-PD/2+1,PD/2-1);walker.yaw=me.h;walker.pitch=-.15;if(walkBlocked(walker.x,walker.z)){outer:for(const r of[1.2,1.8,2.6,3.6,5])for(let a=0;a<16;a++){const x=clamp(me.x+Math.cos(a*Math.PI/8)*r,-PW/2+1,PW/2-1),z=clamp(me.z+Math.sin(a*Math.PI/8)*r,-PD/2+1,PD/2-1);if(!walkBlocked(x,z)){walker.x=x;walker.z=z;break outer}}}}
   if(m==="drive"&&mode==="walk"){spawnNear(walker.x,walker.z,walker.yaw)}
   if(m==="drive")me.camH=me.h;
@@ -9671,7 +10421,7 @@ function camFrame(dt,now){
     camera.fov=lerp(fly.f0,fovFor(fly.to),e);
     if(t>=1){fly=null;document.body.dataset.fly="0";if(mode==="drive"&&!camHintShown){camHintShown=true;toast(document.body.classList.contains("touch")?(camMode==="top"?"Push the stick the way you want to go. ":"Steer with the stick, press Go to drive. ")+SKILL_TOUCH[me.kind]:me.kind==="car"?"W A S D to drive · hold Space through a turn for a turbo · Shift boost · J jump":me.kind==="dog"?"W A S D to run · Space jump · Shift sprint · H big woof pushes chairs":"W A S D to run · Space jump, again (or keep holding) to double jump · Shift sprint")}}
   }else if(mode==="overview"){
-    if(!REDUCED&&now-ov.lastUser>6000)ov.a+=dt*.035;
+    if(!REDUCED&&now-ov.lastUser>6000&&!(route&&curLeg()))ov.a+=dt*.035; // (a route stays north-up, like the map)
     ovPose(_PP,_LL);const k=1-Math.exp(-dt*6);camPos.lerp(_PP,k);camLook.lerp(_LL,k);camera.fov+=(fovFor("overview")-camera.fov)*k;
   }else if(mode==="walk"){
     walkPose(camPos,camLook);camera.fov+=(70-camera.fov)*Math.min(1,dt*6);
@@ -9797,15 +10547,21 @@ function setTarget(dest){
   if(target){resolveTarget();if(target.kind==="desk"&&target.w===WKEY&&target.di>=0&&deskG&&deskInst[target.di]>=0)deskG.paint(deskInst[target.di],S.acc)}
   if(deskG)deskG.commit();$("clear").hidden=!target;
 }
-function routeTo(dest,quiet){
+// from: where the route starts {w,x,z,a (heading or null),label} (the directions map's From). Without it: where you are; in the
+// overview (where there is no "you") the start the route already had, else this floor's spawn.
+function routeTo(dest,quiet,from){
   setTarget(dest);
-  let plan=null;try{plan=NAV.plan(navWorld(),curPos(),{w:dest.w,x:dest.x,z:dest.z,name:dest.name})}catch(e){console.error(e)}
+  let start=from||(mode==="overview"&&route&&route.from)||null;
+  if(!start){const p=curPos();start={w:p.w,x:p.x,z:p.z,a:mode==="drive"?me.h:mode==="walk"?walker.yaw:null,label:""}}
+  let plan=null;try{plan=NAV.plan(navWorld(),start,{w:dest.w,x:dest.x,z:dest.z,name:dest.name})}catch(e){console.error(e)}
   if(!plan||!plan.legs||!plan.legs.length){route=null;routeVisuals(true);if(!quiet)toast("Couldn't find a way to "+dest.name+" from here.");return false}
-  route={to:dest,plan,li:0,hint:0,offT:0,last:performance.now(),arrived:false};syncLeg();routeVisuals(true);
+  let guide=null;try{guide=GUIDE.build(plan,{model:k=>k==="campus"?extModel():modelFor(k),place:floorName,short:floorShort,to:dest,from:{label:start.label||"",a:isFinite(start.a)?start.a:null}})}catch(e){console.error(e)}
+  // pending: planned from a chosen start (the map, or in the overview) and not followed yet: Let's go starts it there
+  route={to:dest,from:start,plan,guide,li:0,hint:0,offT:0,last:performance.now(),arrived:false,said:0,pending:!!from||mode==="overview"};syncLeg();routeVisuals(true);
   if(!quiet){const fl=dest.w===WKEY?"":" · "+floorName(dest.w);toast(`Route to ${dest.name}${fl} · ${Math.round(plan.len)} m`)}
   return true;
 }
-function clearRoute(){route=null;setTarget(null);routeVisuals(true);statusKey=""}
+function clearRoute(){route=null;setTarget(null);routeVisuals(true);statusKey="";if(mode==="overview")ov.zoom=1}
 function syncLeg(){if(!route)return;const L=route.plan.legs;let i=route.li;if(!L[i]||L[i].w!==WKEY){const j=L.findIndex((l,k)=>k>=Math.min(route.li,L.length-1)&&l.w===WKEY);i=j>=0?j:L.findIndex(l=>l.w===WKEY)}if(i!==route.li){route.li=i;route.hint=0}}
 function curLeg(){if(!route)return null;const l=route.plan.legs[route.li];return l&&l.w===WKEY?l:null}
 function routeNextFloor(){const l=curLeg();if(!l||l.end.kind!=="elev")return null;const p=CAMPUS.parseKey(l.end.to||"");return p?p.f:null}
@@ -9814,15 +10570,18 @@ function routeFrame(dt,now){
   if(mode==="overview")return;
   if(!leg){if(route.arrived){route=null;routeVisuals(true);return}if(now-route.last>1500){route.last=now;routeTo(route.to,true)}return} // arrived, then left (onto its door pad): done, never replanned into "Head outside"
   const p=mode==="walk"?walker:me;let tr=null;try{tr=NAV.track(leg,p.x,p.z,route.hint)}catch(_){}
-  if(!tr)return;route.hint=tr.i;route.tr=tr;
+  if(!tr)return;route.hint=tr.i;route.tr=tr;route.pending=false;
   if(tr.off>2.6)route.offT+=dt;else route.offT=0;
   if(!route.arrived&&route.offT>1.1&&now-route.last>1500){route.last=now;route.offT=0;routeTo(route.to,true);return}
   if(leg.end.kind==="dest"){const e=leg.pts[leg.pts.length-1];if(Math.hypot(p.x-e[0],p.z-e[1])<1.4&&!route.arrived){route.arrived=true;SFX.chime();pop(e[0],1,e[1],"Arrived",S.acc);toast("You've arrived: "+route.to.name);const keep=route;setTimeout(()=>{if(route===keep){route=null;routeVisuals(true)}},2500)}}
 }
 let chevOff=0;
 function routeVisuals(force){
-  // chevrons along the active leg, a beacon at its end
+  // chevrons along the active leg, a beacon at its end; in the overview the leg as a ribbon instead (the arrows are specks there)
   const leg=race?{pts:race.pts,end:{kind:"dest"}}:curLeg();
+  const rib=mode==="overview"&&!race&&!!leg&&!!leg.pts&&leg.pts.length>1;
+  ribbonFor(rib?leg:null);
+  if(rib){chevMesh.count=0;const e=leg.pts[leg.pts.length-1];beacon.visible=true;beacon.position.set(e[0],0,e[1]);ribbonTags();return}
   if(!leg||!leg.pts||leg.pts.length<2){chevMesh.count=0;beacon.visible=!!(target&&target.w===WKEY&&!race);if(beacon.visible){beacon.position.set(target.x,0,target.z)}return}
   let pts=leg.pts;
   // while moving, start the arrows at your position and drop the part of the leg already behind you
@@ -9832,6 +10591,37 @@ function routeVisuals(force){
   for(let i=0;i<n;i++){const s=smp[i];_Q.setFromAxisAngle(YAX,s.a);const sc=WKIND==="campus"?1.6:1;_M.compose(_P.set(s.x,groundY(s.x,s.z)+.03,s.z),_Q,_S.set(sc,1,sc));chevMesh.setMatrixAt(i,_M)}
   chevMesh.count=n;chevMesh.instanceMatrix.needsUpdate=true;
   const e=leg.pts[leg.pts.length-1];beacon.visible=!race;beacon.position.set(e[0],0,e[1]);
+}
+
+// the overview's route ribbon: rebuilt only when the leg (or the world, or the look) changes
+let ribLeg=null,ribW="",ribAcc="",ribT=[];
+function ribbonFor(leg){
+  if(leg===ribLeg&&WKEY===ribW&&S.acc===ribAcc)return;
+  ribLeg=leg;ribW=WKEY;ribAcc=S.acc;
+  for(const t of ribT)disposeSprite(t.s);ribT=[];
+  const put=(m,w)=>{const old=m.geometry;let g=null;
+    if(leg){const R=GUIDE.ribbon(leg.pts,w);if(R){const n=R.pos.length/2,P=new Float32Array(n*3);for(let i=0;i<n;i++){const x=R.pos[2*i],z=R.pos[2*i+1];P[3*i]=x;P[3*i+1]=groundY(x,z)+.06;P[3*i+2]=z}
+      g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(P,3));g.setIndex(new THREE.BufferAttribute(R.idx,1))}}
+    if(g){m.geometry=g;m.visible=true;if(old&&old!==g)old.dispose()}else m.visible=false};
+  const camp=WKIND==="campus";put(ribMesh,camp?2.2:.8);put(ribCase,camp?2.8:1.1);
+  if(!leg||!route||!route.plan)return;
+  // labels at its start and its end: where you start (or come in), and the destination or the elevator / door you take
+  const L=route.plan.legs,li=L.indexOf(leg),G=route.guide,gl=G&&G.legs?G.legs.find(x=>x.li===li):null,last=gl&&gl.steps&&gl.steps.length?gl.steps[gl.steps.length-1]:null;
+  const prev=li>0?L[li-1].end.kind:"",f=route.from,cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
+  const st=li<=0?(f&&f.label?"Start · "+cap(String(f.label).replace(/^the /,"")):"Start"):prev==="elev"?"Out of the elevator":prev==="enter"?"In through the front door":prev==="exit"?"Out the front door":"Start";
+  const en=leg.end.kind==="dest"?(route.to&&route.to.name)||"Destination":(last&&last.short)||leg.end.label||"Next";
+  const a=leg.pts[0],b=leg.pts[leg.pts.length-1];
+  for(const[t,p,y]of[[st,a,1.1],[en,b,2.2]]){const s_=spriteFrom(textCanvas([t],{size:44,pad:16,stripe:S.acc}),.13,true);tags.add(s_);ribT.push({s:s_,x:p[0],y,z:p[1]})}
+}
+function ribbonTags(){for(const t of ribT)placeTag(t.s,t.x,groundY(t.x,t.z)+t.y,t.z)}
+// the overview framed on the route's leg in this world, north-up like the directions map
+function ovFrameRoute(){
+  const leg=curLeg();if(!leg||!leg.pts||!leg.pts.length)return;
+  let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;const add=(x,z)=>{if(!isFinite(x)||!isFinite(z))return;x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z)};
+  for(const p of leg.pts)add(p[0],p[1]);if(route&&route.to&&route.to.w===WKEY)add(route.to.x,route.to.z);if(!isFinite(x0))return;
+  ov.a=0;ov.e=1.3;ov.tx=(x0+x1)/2;ov.tz=(z0+z1)/2;
+  ov.zoom=clamp(Math.max((x1-x0+10)/(PW||1),(z1-z0+10)/(PD||1))*1.5,.4,1.1);ov.lastUser=performance.now(); // (zoom: room for the cards at the sides)
+  routeVisuals(true);
 }
 
 /* ---------- coffee run (per floor: kitchen -> 5 desks) ---------- */
@@ -10105,6 +10895,558 @@ function funHud(force){
 }
 $("coinIc").innerHTML=FUN_ICON.coin;funHud(true);
 
+/* ---- game-3c-map.js ---- */
+/* ===================== game part 3c: the directions map (the page opens here) ===================== */
+// A full-screen floor plan drawn by the floor editor's own painter (EDITOR.painter), with "Where to?", the route drawn on
+// the plan and the way there step by step (GUIDE). It draws the same models the 3D world uses (modelFor / extModel) and
+// never builds a 3D world itself: switching floors here is instant and fetches nothing. While it is open the 3D frame is
+// paused (frame() skips everything but presence). Drive it / Walk it put you at the route's start in 3D, See it in 3D shows
+// the route in the overview, and G (or the Map button, or a click on the minimap) brings the map back.
+// Load order: this file runs before game-4-ui.js, so at load it only declares state and wires its own DOM; everything that
+// touches game-4-ui (whereSearch, buildIndex, myDesk, toast, typing...) is called from inside functions, after boot.
+let mapOpen=false,mapPaint=null,mapCtx=null,mapRaf=0,mapTeamsSig="",mapInited=false;
+const MAPV={spec:null,model:null,view:{cx:0,cz:0,s:10},W:0,H:0,dpr:1,kind:"floor",w:""};
+// opened: how the map was opened ("boot" or the 3D mode it came from); here: where you were in 3D (drive/walk) with your
+// heading; li: the route leg on screen; hi: the step picked in the list; pick: a place tapped on the map; hits: tappable pills
+// browsed: a floor was picked by hand (a data refresh then keeps it); dest: the last place picked here (From changes re-plan to it);
+// start: the route's own start when the map opens on a route it didn't plan; deskKey: which desk "My desk" was built for
+const mapSt={opened:"boot",here:null,li:-1,hi:-1,pick:null,hits:[],atFit:"floor",from:"",fromChosen:false,specs:new WeakMap(),t0:0,browsed:false,dest:null,start:null,deskKey:""};
+const mapPtrs=new Map();let mapDrag=null,mapPinch=null;
+const MAP_MAXS=120,MAP_FITMAX=45;
+const mapDist=m=>(typeof GUIDE!=="undefined"&&GUIDE.distText)?GUIDE.distText(m):Math.round(m)+" m";
+
+/* ---------- open / close ---------- */
+function openMap(o){
+  o=o||{};if(mapOpen||edOpen||!DATA)return false;
+  if(!o.home){
+    if(fly||trans)return false;
+    if((run&&run.phase!=="done")||race){toast(`Finish or cancel the ${race?"race":"coffee run"} first (Enter), then open the map`);return false}
+  }
+  mapInit();
+  mapSt.opened=o.home?"boot":mode;
+  mapSt.here=!o.home&&(mode==="drive"||mode==="walk")?{w:WKEY,x:mode==="walk"?walker.x:me.x,z:mode==="walk"?walker.z:me.z,a:mode==="walk"?walker.yaw:me.h,label:""}:null;
+  stopKeys();if(document.pointerLockElement)document.exitPointerLock();
+  if($("panel").classList.contains("open"))closeFind();
+  if(!$("mePop").hidden)closeMe();
+  mapOpen=true;document.body.dataset.map="1";$("mapScr").hidden=false;$("bMap").setAttribute("aria-pressed","true");
+  mapSheet("half");
+  mapSt.t0=performance.now();mapSt.browsed=false;mapSt.hi=-1;mapSt.dest=route&&route.to||null;
+  mapSt.start=route&&route.from&&!mapSt.here?Object.assign({},route.from):null;
+  mapPopHide();mapRenderChrome();mapFromOptions();
+  // opened from the car or on foot with a route: plan it again from where you are now, so the steps start here
+  if(route&&route.to&&mapSt.here&&mapSt.from==="here")routeTo(route.to,true,mapFromObj("here"));
+  mapResize();
+  if(route&&route.plan){const L=route.plan.legs,li=L.findIndex(l=>l.w===WKEY);mapShowLeg(li>=0?li:mapFirstLeg(),true)}
+  else mapShow(WKEY,true);
+  mapRenderRoute();
+  // focus lands on the map (screen readers start here); the search waits for a click or "/" (so G still goes back)
+  if(!o.home)$("mapH").focus({preventScroll:true});
+  return true;
+}
+// how: "3d" (the 3D button: the swoop onto your car if the map was the first screen, else back to what you were doing),
+// "go" (Drive it / Walk it / See it in 3D handle the 3D side themselves)
+function closeMap(how){
+  if(!mapOpen)return;
+  mapOpen=false;document.body.dataset.map="0";$("mapScr").hidden=true;$("bMap").setAttribute("aria-pressed","false");
+  mapPopHide();renderMres([]);mapPtrs.clear();mapDrag=mapPinch=null;
+  if(mapRaf){cancelAnimationFrame(mapRaf);mapRaf=0}
+  if($("mapScr").contains(document.activeElement))document.activeElement.blur();
+  // 3D was paused: give the auto quality a moment before it judges the frame rate, and compile what the first frames need
+  try{if(HD.grace)HD.grace(4000);HD.warm()}catch(_){}
+  BAKE.reveal(); // a bake still on its way stays off for this visit (it never switches the light in front of you); hideLoading left it to us
+  if(power&&mapSt.t0)power.until+=(performance.now()-mapSt.t0)/1000; // the game was paused, so was the power-up
+  stopKeys();
+  if(how==="3d"&&mode==="overview"&&!fly&&!trans&&mapSt.opened==="boot")introDrive();
+  routeVisuals(true);
+}
+function mapInit(){
+  if(mapInited)return;mapInited=true;
+  mapCtx=$("mapCv").getContext("2d");
+  if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{if(mapOpen)mapResize()}).observe($("mapStage"));
+  addEventListener("resize",()=>{if(mapOpen)mapResize()});
+  try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>mapInval())}catch(_){}
+  $("m3dNext").checked=store.get("rc-start")==="3d";
+}
+function mapRenderChrome(){
+  $("mapBrand").textContent=DATA.campus.name||"Campus";
+  const ban=$("mBanner");ban.hidden=!DATA.demo;ban.textContent=canSetup?"These are sample people. Load your real seating in Set up.":"These are sample people until the page owner loads real seating.";
+  $("mPlay").textContent=mapSt.opened==="drive"?"Back to driving":mapSt.opened==="walk"?"Back to walking":mapSt.opened==="overview"?"Back to the 3D view":"Drive around in 3D";
+}
+
+/* ---------- the canvas: size, view, drawing ---------- */
+function mapResize(){
+  const st=$("mapStage"),W=Math.max(1,st.clientWidth),H=Math.max(1,st.clientHeight),dpr=Math.min(3,window.devicePixelRatio||1),c=$("mapCv");
+  if(W===MAPV.W&&H===MAPV.H&&dpr===MAPV.dpr)return;
+  MAPV.W=W;MAPV.H=H;MAPV.dpr=dpr;c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);
+  if(mapSt.atFit==="leg")mapFitLeg();else if(mapSt.atFit)mapFit();mapInval();
+}
+function mapInval(){if(mapOpen&&!mapRaf&&mapCtx)mapRaf=requestAnimationFrame(mapDraw)}
+const mapToW=(px,py)=>[(px-MAPV.W/2)/MAPV.view.s+MAPV.view.cx,(py-MAPV.H/2)/MAPV.view.s+MAPV.view.cz];
+const mapToS=(x,z)=>[(x-MAPV.view.cx)*MAPV.view.s+MAPV.W/2,(z-MAPV.view.cz)*MAPV.view.s+MAPV.H/2];
+// the part of the canvas not covered by the floor tabs (top) and the zoom buttons (bottom)
+function mapFree(){const top=$("mapTabs").childElementCount?58:12;return{x0:14,y0:top,x1:MAPV.W-14,y1:MAPV.H-58}}
+function mapFitS(){const m=MAPV.model;if(!m)return 10;const f=mapFree();return Math.max(.5,Math.min((f.x1-f.x0)/(m.w||10),(f.y1-f.y0)/(m.d||10)))}
+const mapClampS=s=>clamp(s,Math.min(mapFitS()/2,2),MAP_MAXS);
+// fit a box of the world into the free part of the canvas (default: the whole floor or campus)
+function mapFit(box){
+  const m=MAPV.model;if(!m)return;const f=mapFree();
+  const b=box||{x0:-m.w/2,z0:-m.d/2,x1:m.w/2,z1:m.d/2},bw=Math.max(1,b.x1-b.x0),bd=Math.max(1,b.z1-b.z0);
+  let s=Math.min((f.x1-f.x0)/bw,(f.y1-f.y0)/bd);if(box)s=Math.min(s,MAP_FITMAX);s=mapClampS(s);
+  const cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2,sx=(f.x0+f.x1)/2,sy=(f.y0+f.y1)/2;
+  MAPV.view={cx:cx-(sx-MAPV.W/2)/s,cz:cz-(sy-MAPV.H/2)/s,s};mapSt.atFit=box?false:"floor";mapInval();
+}
+function mapBox(pts,pad,min){
+  let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
+  for(const p of pts){if(!p||!isFinite(p[0])||!isFinite(p[1]))continue;x0=Math.min(x0,p[0]);z0=Math.min(z0,p[1]);x1=Math.max(x1,p[0]);z1=Math.max(z1,p[1])}
+  if(!isFinite(x0))return null;x0-=pad;z0-=pad;x1+=pad;z1+=pad;
+  if(x1-x0<min){const c=(x0+x1)/2;x0=c-min/2;x1=c+min/2}if(z1-z0<min){const c=(z0+z1)/2;z0=c-min/2;z1=c+min/2}
+  return{x0,z0,x1,z1};
+}
+// the leg on screen, its start, its end and the place you're going to (when it's on this floor)
+function mapFitLeg(){
+  const leg=mapLeg();if(!leg){mapFit();return}
+  const pts=leg.pts.slice();if(route.to&&route.to.w===leg.w)pts.push([route.to.x,route.to.z]);
+  mapFit(mapBox(pts,3,14));mapSt.atFit="leg";
+}
+function mapZoomAt(px,py,f){
+  const w=mapToW(px,py),s=mapClampS(MAPV.view.s*f);
+  MAPV.view={cx:w[0]-(px-MAPV.W/2)/s,cz:w[1]-(py-MAPV.H/2)/s,s};mapSt.atFit=false;mapInval();
+}
+const mapZoomBy=f=>mapZoomAt(MAPV.W/2,MAPV.H/2,f);
+function mapCenterOn(x,z,s){s=mapClampS(s||MAPV.view.s);const f=mapFree(),sy=(f.y0+f.y1)/2;MAPV.view={cx:x,cz:z-(sy-MAPV.H/2)/s,s};mapSt.atFit=false;mapInval()}
+function mapEnsurePainter(){
+  const sig=JSON.stringify(teamsMap());
+  if(!mapPaint||sig!==mapTeamsSig){mapTeamsSig=sig;mapPaint=EDITOR.painter(mapCtx,MAPV,{root:$("mapScr"),win:window,teams:teamsMap(),images:new Map()})}
+}
+// the floor's spec as the editor draws it (normalized once per spec object)
+function mapSpec(w){const raw=DATA.floors[w];if(!raw)return null;let s=mapSt.specs.get(raw);if(!s){try{s=EDITOR._t.normalize(raw,{key:w}).spec}catch(e){console.error(e);s=null}if(s)mapSt.specs.set(raw,s)}return s}
+function mapDraw(){
+  mapRaf=0;if(!mapOpen||MAPV.W<2||MAPV.H<2||!mapCtx)return;
+  mapEnsurePainter();
+  const g=mapCtx;g.setTransform(MAPV.dpr,0,0,MAPV.dpr,0,0);g.globalAlpha=1;g.setLineDash([]);
+  const C=mapPaint.colors();C.onAcc=getComputedStyle($("mapScr")).getPropertyValue("--on-accent").trim()||"#fff";
+  try{
+    if(MAPV.kind==="campus")paintCampus(C);
+    else if(MAPV.spec)mapPaint.paint(C,{grid:false,plan:false,zoneSub:false,emptyZone:false});
+    else{g.fillStyle=C.ground;g.fillRect(0,0,MAPV.W,MAPV.H)}
+    g.setTransform(MAPV.dpr,0,0,MAPV.dpr,0,0);g.globalAlpha=1;g.setLineDash([]);
+    mapOverlay(C);
+  }catch(e){console.error(e)}
+}
+// outside: the campus plate, roads and lots, the buildings (with their names) and their front doors
+function paintCampus(C){
+  const g=mapCtx,m=MAPV.model,s=MAPV.view.s;g.fillStyle=C.ground;g.fillRect(0,0,MAPV.W,MAPV.H);if(!m)return;
+  const r=(x,z,w,d)=>{const p=mapToS(x-w/2,z-d/2);g.fillRect(p[0],p[1],w*s,d*s)};
+  g.fillStyle=C.plate;r(0,0,m.w,m.d);
+  const A={road:.17,parking:.1,plaza:.05,walk:.07};
+  for(const a of m.areas||[]){if(!a||!isFinite(a.x)||!isFinite(a.z)||!(a.w>0)||!(a.d>0))continue;
+    if(a.kind==="grass"){g.fillStyle=C.plant||"#5A9E3A";g.globalAlpha=.16}else{g.fillStyle=C.ink;g.globalAlpha=A[a.kind]!=null?A[a.kind]:.05}r(a.x,a.z,a.w,a.d)}
+  g.globalAlpha=1;const labels=[];
+  for(const b of m.buildings||[]){if(!b||!isFinite(b.x)||!isFinite(b.z))continue;
+    g.fillStyle=C.ink;g.globalAlpha=.1;r(b.x,b.z,b.w,b.d);g.globalAlpha=1;const p=mapToS(b.x-b.w/2,b.z-b.d/2);g.strokeStyle=C.ink;g.lineWidth=Math.max(2,.25*s);g.strokeRect(p[0],p[1],b.w*s,b.d*s);
+    const c=mapToS(b.x,b.z);labels.push({text:b.name||b.short||b.id,x:c[0],y:c[1]-8,font:`800 14px ${C.display}`,color:C.ink,maxW:b.w*s-8});
+    labels.push({text:plural(b.floors||1,"floor"),x:c[0],y:c[1]+10,font:`500 11px ${C.mono}`,color:C.muted,maxW:b.w*s-8});
+    if(b.door&&isFinite(b.door.x)){const d=mapToS(b.door.x,b.door.z);g.fillStyle=C.exit;g.beginPath();g.arc(d[0],d[1],Math.max(4,(b.door.r||1.2)*s),0,2*Math.PI);g.fill()}}
+  for(const d of m.dests||[]){if(!d||/^bldg:/.test(d.id)||!isFinite(d.x))continue;const p=mapToS(d.x,d.z);g.fillStyle=C.muted;g.beginPath();g.arc(p[0],p[1],3,0,2*Math.PI);g.fill();
+    if(s>=3)labels.push({text:d.name,x:p[0],y:p[1]-10,font:`600 11px ${C.display}`,color:C.muted,maxW:160})}
+  mapPaint.drawLabels(C,labels);
+}
+
+/* ---------- the route on the map ---------- */
+const mapFirstLeg=()=>{const L=route&&route.plan?route.plan.legs:[];const i=L.findIndex(l=>l.len>=.5);return i<0?0:i};
+function mapLeg(){if(!route||!route.plan)return null;const l=route.plan.legs[mapSt.li];return l&&l.w===MAPV.w&&Array.isArray(l.pts)&&l.pts.length?l:null}
+function mapGuideLeg(li){const G=route&&route.guide;return G&&G.legs?G.legs.find(x=>x.li===li)||null:null}
+function mapRR(g,x,y,w,h,r){g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h)}
+// a label pill whose bottom-center sits at (x,y); returns its box for tapping
+function mapPill(C,x,y,text,o){
+  o=o||{};const g=mapCtx;g.font=`700 12px ${C.display}`;const t=mapPaint.fitText(String(text),o.max||230)||"…";
+  const w=g.measureText(t).width+(o.stripe?24:18),h=24,f=mapFree(),x0=clamp(x-w/2,4,MAPV.W-w-4),y0=clamp(y-h,f.y0,MAPV.H-h-4); // (never under the floor tabs)
+  g.save();g.shadowColor="rgba(0,0,0,.18)";g.shadowBlur=6;g.shadowOffsetY=1;g.fillStyle=o.bg||C.ink;mapRR(g,x0,y0,w,h,7);g.fill();g.restore();
+  if(o.stripe){g.fillStyle=o.stripe;mapRR(g,x0,y0,6,h,[7,0,0,7]);g.fill()}
+  g.fillStyle=o.fg||C.ground;g.textAlign="left";g.textBaseline="middle";g.fillText(t,x0+(o.stripe?15:9),y0+h/2+.5);
+  return{x0,y0,x1:x0+w,y1:y0+h};
+}
+function mapBadge(C,x,y,n,big){
+  const g=mapCtx,r=big?13:10;g.beginPath();g.arc(x,y,r+2,0,2*Math.PI);g.fillStyle=C.ground;g.fill();
+  g.beginPath();g.arc(x,y,r,0,2*Math.PI);g.fillStyle=C.accent;g.fill();if(big){g.lineWidth=2;g.strokeStyle=C.ink;g.stroke()}
+  g.fillStyle=C.onAcc;g.font=`800 ${big?12:11}px ${C.display}`;g.textAlign="center";g.textBaseline="middle";g.fillText(String(n),x,y+.5);
+}
+function mapPin(C,x,y){
+  const g=mapCtx;g.beginPath();g.moveTo(x,y);g.bezierCurveTo(x-4,y-8,x-11,y-12,x-11,y-20);g.arc(x,y-20,11,Math.PI,0);g.bezierCurveTo(x+11,y-12,x+4,y-8,x,y);g.closePath();
+  g.fillStyle=C.accent;g.fill();g.lineWidth=2;g.strokeStyle=C.ground;g.stroke();g.beginPath();g.arc(x,y-20,4,0,2*Math.PI);g.fillStyle=C.ground;g.fill();
+}
+function mapArrowAt(C,x,z,a){
+  const g=mapCtx,p=mapToS(x,z);g.save();g.translate(p[0],p[1]);
+  g.beginPath();g.arc(0,0,16,0,2*Math.PI);g.fillStyle=C.accent;g.globalAlpha=.18;g.fill();g.globalAlpha=1;
+  if(a!=null&&isFinite(a)){g.rotate(-a);g.beginPath();g.moveTo(0,-11);g.lineTo(8,8);g.lineTo(0,4);g.lineTo(-8,8);g.closePath()}else{g.beginPath();g.arc(0,0,7,0,2*Math.PI)}
+  g.fillStyle=C.accent;g.fill();g.lineWidth=2.5;g.strokeStyle=C.ground;g.stroke();g.restore();
+}
+// the desk or room a place is: outlined in the accent color
+function mapOutline(C,it){
+  const g=mapCtx,m=MAPV.model;if(!it||it.w!==MAPV.w||!m)return;g.lineWidth=3;g.strokeStyle=C.accent;g.setLineDash([]);
+  if(it.kind==="desk"&&it.di>=0&&m.desks&&m.desks[it.di]){const d=m.desks[it.di];g.beginPath();mapPaint.rotRect(d.x,d.z,(d.w||1.6)+.3,(d.dd||.8)+.3,d.a||0);g.stroke();return}
+  const rid=/^room:(.+)$/.exec(it.id||"");const room=rid&&MAPV.spec&&(MAPV.spec.rooms||[]).find(r=>String(r.id)===rid[1]);
+  if(room){const p=mapToS(room.x-room.w/2,room.z-room.d/2);g.strokeRect(p[0]-1.5,p[1]-1.5,room.w*MAPV.view.s+3,room.d*MAPV.view.s+3)}
+}
+function mapOverlay(C){
+  const g=mapCtx,s=MAPV.view.s;mapSt.hits=[];
+  const to=route&&route.to&&route.to.w===MAPV.w?route.to:null,pk=mapSt.pick&&mapSt.pick.w===MAPV.w?mapSt.pick:null;
+  mapOutline(C,to);if(pk&&(!to||pk.id!==to.id))mapOutline(C,pk);
+  const leg=mapLeg(),gl=leg&&mapGuideLeg(mapSt.li);
+  if(leg&&leg.pts.length>1){
+    const lw=clamp(.45*s,4,12);g.lineJoin="round";g.lineCap="round";
+    const path=()=>{g.beginPath();leg.pts.forEach((p,i)=>{const q=mapToS(p[0],p[1]);if(i)g.lineTo(q[0],q[1]);else g.moveTo(q[0],q[1])})};
+    path();g.strokeStyle=C.ground;g.lineWidth=lw+5;g.stroke();path();g.strokeStyle=C.accent;g.lineWidth=lw;g.stroke();
+    // little chevrons inside the line show the way to go
+    if(lw>=6){let sm=[];try{sm=NAV.sample(leg.pts,Math.max(52,7*s)/s,Math.max(30,4*s)/s)}catch(_){}
+      g.strokeStyle=C.onAcc;g.lineWidth=2;g.globalAlpha=.85;
+      for(const c of sm.slice(0,400)){const p=mapToS(c.x,c.z),dx=-Math.sin(c.a),dy=-Math.cos(c.a),k=lw*.32;g.beginPath();g.moveTo(p[0]-dx*k-dy*k,p[1]-dy*k+dx*k);g.lineTo(p[0]+dx*k,p[1]+dy*k);g.lineTo(p[0]-dx*k+dy*k,p[1]-dy*k-dx*k);g.stroke()}
+      g.globalAlpha=1}
+    g.lineCap="butt";
+    const p0=mapToS(leg.pts[0][0],leg.pts[0][1]),e=leg.pts[leg.pts.length-1],pe=mapToS(e[0],e[1]);
+    // where this leg starts: your car (or you), else a ring
+    if(mapSt.li===0&&mapSt.from==="here"&&mapSt.here&&mapSt.here.w===MAPV.w)mapArrowAt(C,mapSt.here.x,mapSt.here.z,mapSt.here.a);
+    else{g.beginPath();g.arc(p0[0],p0[1],8,0,2*Math.PI);g.fillStyle=C.ground;g.fill();g.lineWidth=4;g.strokeStyle=C.accent;g.stroke()}
+    // the numbered steps; the leg's end: the destination pin, or the elevator / door you take next (tap it for the next floor)
+    const steps=gl?gl.steps:[];
+    for(const st of steps){if(st.k==="arrive"||st.k==="elev"||st.k==="exit"||st.k==="enter"||!st.at)continue;const q=mapToS(st.at[0],st.at[1]),o=st.k==="start"?15:0; // (a start badge sits beside the start marker)
+      mapBadge(C,q[0]+o,q[1]-o,st.n,st.n===mapSt.hi)}
+    const endSt=steps.length?steps[steps.length-1]:null;
+    if(leg.end.kind==="dest"){mapPin(C,pe[0],pe[1]);const nm=route.to?route.to.name:"";if(nm){mapSt.hits.push(Object.assign(mapPill(C,pe[0],pe[1]-36,(endSt&&endSt.k==="arrive"?endSt.n+" · ":"")+nm,{stripe:C.accent}),{act:"dest"}))}}
+    else{
+      g.beginPath();g.arc(pe[0],pe[1],9,0,2*Math.PI);g.fillStyle=C.accent;g.fill();g.lineWidth=3;g.strokeStyle=C.ground;g.stroke();
+      const nx=route.plan.legs[mapSt.li+1],txt=(endSt&&endSt.short)||leg.end.label||"Next";
+      mapSt.hits.push(Object.assign(mapPill(C,pe[0],pe[1]-14,(endSt?endSt.n+" · ":"")+txt+(nx?"  ›":""),{bg:C.accent,fg:C.onAcc}),{act:"next"}));
+    }
+  }else if(to&&route&&route.plan){ // this floor isn't on the route (browsing): still show where they are
+    const q=mapToS(to.x,to.z);mapPin(C,q[0],q[1]);mapSt.hits.push(Object.assign(mapPill(C,q[0],q[1]-36,to.name,{stripe:C.accent}),{act:"dest"}));
+  }
+  if(mapSt.here&&mapSt.here.w===MAPV.w&&!(leg&&mapSt.li===0&&mapSt.from==="here"))mapArrowAt(C,mapSt.here.x,mapSt.here.z,mapSt.here.a);
+  if(pk&&(!to||pk.id!==to.id)){const q=mapToS(pk.x,pk.z);mapPin(C,q[0],q[1])}
+}
+
+/* ---------- which floor is on screen ---------- */
+function mapShow(w,fit){
+  if(!DATA)return;if(w!=="campus"&&!DATA.floors[w])w=WKEY;
+  const camp=w==="campus",m=camp?extModel():modelFor(w);
+  MAPV.w=w;MAPV.kind=camp?"campus":"floor";MAPV.model=m||null;MAPV.spec=camp?null:mapSpec(w);
+  mapEnsurePainter();if(!camp&&m)mapPaint.seed(m);
+  mapRenderTabs();mapEditLink();
+  $("mapCv").setAttribute("aria-label",(camp?"Map of the campus outside":"Floor map of "+floorName(w))+(route&&route.guide&&route.guide.summary?". "+route.guide.summary:""));
+  if(fit)mapFit();else mapInval();
+}
+function mapShowLeg(li,fit){
+  if(!route||!route.plan)return;const L=route.plan.legs;li=clamp(li|0,0,L.length-1);mapSt.li=li;
+  mapShow(L[li].w,false);if(fit)mapFitLeg();else mapInval();mapRenderTabs();mapMarkSteps();
+}
+// a floor (or the outside) without changing the route: from the floor tabs, search results for a floor, a building outside
+function mapBrowse(w,fit){
+  const L=route&&route.plan?route.plan.legs:[],li=L.findIndex(l=>l.w===w);
+  if(li>=0){mapShowLeg(li,fit);return}
+  mapSt.li=-1;mapShow(w,fit!==false);
+}
+// the tabs over the map: the route's floors in order, or (no route) this building's floors and the outside
+function mapRenderTabs(){
+  const box=$("mapTabs"),fk=box.contains(document.activeElement)?document.activeElement.dataset.k:null;box.innerHTML="";
+  const tb=(k,text,small,on,fn,title)=>{const b=document.createElement("button");b.type="button";b.className="tb";b.dataset.k=k;b.append(text);if(small){const s=document.createElement("small");s.textContent=small;b.appendChild(s)}
+    if(title)b.title=title;b.setAttribute("aria-current",on?"true":"false");b.onclick=()=>{fn();mapSt.browsed=true};box.appendChild(b);return b};
+  if(route&&route.plan){
+    box.setAttribute("aria-label","The route, floor by floor");
+    const L=route.plan.legs;let k=0;
+    L.forEach((l,i)=>{if(l.len<.5&&!(l.end.kind==="dest"))return;k++;const nm=l.w==="campus"?"Outside":floorShort(l.w);
+      tb("leg"+i,`${k} · ${nm} `,mapDist(l.len),i===mapSt.li,()=>{mapShowLeg(i,true);mapSay(mapLegSay(i))},l.w==="campus"?"Outside":floorName(l.w))});
+  }else{
+    box.setAttribute("aria-label","Floors");
+    const bs=DATA.campus.buildings,cur=MAPV.w==="campus"?null:CAMPUS.parseKey(MAPV.w),b=cur?bldg(cur.b):null,ks=new Set(floorKeys());
+    if(bs.length>1)for(const x of bs){const same=!!b&&x.id===b.id,k=CAMPUS.key(x.id,cur?Math.min(cur.f,x.floors):1);tb("b"+x.id,x.short||x.name,"",same,()=>mapBrowse(ks.has(k)?k:CAMPUS.key(x.id,1),true),x.name)}
+    if(bs.length>1&&b){const sp=document.createElement("span");sp.className="sep";sp.setAttribute("aria-hidden","true");box.appendChild(sp)}
+    if(b)for(let f=1;f<=b.floors;f++){const k=CAMPUS.key(b.id,f);if(!ks.has(k))continue;tb("f"+k,f+"F","",k===MAPV.w,()=>mapBrowse(k,true),`${b.name} · Floor ${f}`)}
+    tb("out","Outside","",MAPV.w==="campus",()=>mapBrowse("campus",true));
+  }
+  if(fk){const b=box.querySelector(`button[data-k="${CSS.escape(fk)}"]`)||box.querySelector('button[aria-current="true"]');if(b)b.focus({preventScroll:true})} // (rebuilt: focus stays on the tab you pressed)
+}
+
+/* ---------- from where ---------- */
+function mapFromOptions(){
+  const sel=$("mFrom"),opts=[];
+  if(mapSt.here)opts.push(["here",`Where you are (${floorShort(mapSt.here.w)})`]);
+  if(myDesk)opts.push(["desk","My desk ("+floorShort(myDesk.w)+")"]);
+  for(const b of DATA.campus.buildings)if(modelFor(CAMPUS.key(b.id,1)))opts.push(["door:"+b.id,b.name+" entrance"]);
+  sel.innerHTML="";for(const[v,t]of opts){const o=document.createElement("option");o.value=v;o.textContent=t;sel.appendChild(o)}
+  // the route on screen started somewhere else (planned in 3D): that start is a choice too, and the one shown, so the steps match
+  const same=(a,b)=>!!a&&!!b&&a.w===b.w&&Math.hypot(a.x-b.x,a.z-b.z)<.5;let startV="";
+  if(mapSt.start){const hit=opts.find(o=>same(mapFromObj(o[0]),mapSt.start));if(hit)startV=hit[0];else{opts.unshift(["start",`Where the route starts (${floorShort(mapSt.start.w)})`]);startV="start"}}
+  sel.innerHTML="";for(const[v,t]of opts){const o=document.createElement("option");o.value=v;o.textContent=t;sel.appendChild(o)}
+  const has=v=>opts.some(o=>o[0]===v),saved=store.get("rc-from"),wb=bldgOfKey(WKEY!=="campus"?WKEY:(store.get("rc-world")||""));
+  mapSt.from=mapSt.here?"here":startV||(has(saved)?saved:myDesk?"desk":wb&&has("door:"+wb.id)?"door:"+wb.id:(opts[0]?opts[0][0]:""));
+  sel.value=mapSt.from;mapSt.deskKey=myDesk?myDesk.w+"|"+myDesk.id:"";
+}
+// your desk became known (or changed) while the map is open: offer it, and use it if nothing else was chosen
+function mapDeskChanged(){
+  if(!mapOpen||!DATA||(myDesk?myDesk.w+"|"+myDesk.id:"")===mapSt.deskKey)return;
+  const fv=mapSt.from;mapFromOptions();if(mapSt.fromChosen&&[...$("mFrom").options].some(o=>o.value===fv)){mapSt.from=fv;$("mFrom").value=fv}
+  if(mapSt.from!==fv&&mapSt.dest&&route)mapPick(mapSt.dest,true);
+}
+// a "from" choice as a route start {w, x, z, a (your heading, or null), label (for the first step)}
+function mapFromObj(v){
+  if(v==="here"&&mapSt.here)return Object.assign({},mapSt.here);
+  if(v==="start"&&mapSt.start)return Object.assign({},mapSt.start);
+  if(v==="desk"&&myDesk)return{w:myDesk.w,x:myDesk.x,z:myDesk.z,a:null,label:"your desk"};
+  const d=/^door:(.+)$/.exec(v||"");
+  if(d){const b=bldg(d[1]),k=b&&CAMPUS.key(b.id,1),m=k&&modelFor(k);
+    if(m){const ex=m.exit;if(ex&&isFinite(ex.x)){const a=(ex.a||0)+Math.PI;return{w:k,x:ex.x-Math.sin(a)*1.9,z:ex.z-Math.cos(a)*1.9,a,label:`the ${b.name} entrance`}} // where you stand coming in (goInside)
+      const sp=m.spawn||{x:0,z:0,a:0};return{w:k,x:sp.x,z:sp.z,a:sp.a||0,label:`the ${b.name} lobby`}}}
+  return null;
+}
+$("mFrom").addEventListener("change",e=>{mapSt.from=e.target.value;mapSt.fromChosen=true;if(!/^(here|start)$/.test(mapSt.from))store.set("rc-from",mapSt.from);const d=mapSt.dest||(route&&route.to);if(d)mapPick(d,true)});
+
+/* ---------- where to: search, surprise, tap a place ---------- */
+const mq=$("mq"),mres=$("mres");let mList=[],mSel=-1;
+function renderMres(list,msg){
+  mres.innerHTML="";mList=list;mSel=-1;mq.removeAttribute("aria-activedescendant");
+  list.forEach((it,i)=>{const li=document.createElement("li"),b=document.createElement("button");li.setAttribute("role","presentation");b.type="button";b.setAttribute("role","option");b.id="mr"+i;b.setAttribute("aria-selected","false");b.tabIndex=-1;
+    const n=document.createElement("span");n.className="rn";n.textContent=it.name;const kl=it.kind==="floor"?"Floor":it.kind==="outside"?"":KIND_LABEL(it);if(kl){const k=document.createElement("span");k.className="kd";k.textContent=kl;n.appendChild(k)}
+    const m=document.createElement("span");m.className="rm";m.textContent=it.sub||"";b.append(n,m);b.onclick=()=>mapPick(it);li.appendChild(b);mres.appendChild(li)});
+  const mm=$("mresMsg");mm.textContent=msg||"";mm.hidden=!msg;if(msg)mapSay(msg);
+  mq.setAttribute("aria-expanded",String(!!list.length));
+}
+mq.addEventListener("input",()=>{const v=mq.value.trim();if(!v){renderMres([]);return}const h=whereSearch(v);renderMres(h,h.length?"":`Nothing matches “${v}”. Try a first name, a team, “kitchen” or “floor 2”.`)});
+// phones: typing gets the whole sheet; leaving the panel without picking anything gives the map its room back
+let mapPicked=0;
+mq.addEventListener("focus",()=>{if(innerWidth<=760&&!(innerHeight<=520))mapSheet("full")});
+$("mapSide").addEventListener("focusout",()=>{const t=mapPicked;setTimeout(()=>{if(mapOpen&&t===mapPicked&&$("mapSide").dataset.sheet==="full"&&!$("mapSide").contains(document.activeElement))mapSheet("half")},250)});
+mq.addEventListener("keydown",e=>{
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){if(!mList.length)return;e.preventDefault();mSel=(mSel+(e.key==="ArrowDown"?1:-1)+mList.length)%mList.length;mres.querySelectorAll("button[role=option]").forEach((b,i)=>b.setAttribute("aria-selected",String(i===mSel)));mq.setAttribute("aria-activedescendant","mr"+mSel);const b=$("mr"+mSel);b&&b.scrollIntoView({block:"nearest"})}
+  else if(e.key==="Enter"){e.preventDefault();const it=mList[mSel>=0?mSel:0];if(it)mapPick(it)}
+});
+function mapSay(t){const r=$("mapSr");r.textContent="";setTimeout(()=>{r.textContent=t},30)}
+// plan the route to a place from the chosen start, show its first floor and the steps
+function mapPick(it,keepView){
+  if(!it)return false;mapPicked++;mapPopHide();mq.value="";renderMres([]);
+  if(it.kind==="floor"||it.kind==="outside"){mapSt.pick=null;mapSt.browsed=true;mapBrowse(it.w,true);mapSay(it.w==="campus"?"Showing the campus outside":"Showing "+floorName(it.w));return true}
+  const from=mapFromObj(mapSt.from);
+  if(!from){toast("Choose where you're starting from first.");return false}
+  mapSt.pick=null;mapSt.hi=-1;mapSt.dest=it;const was=MAPV.w;
+  const ok=routeTo(it,true,from);
+  if(!ok){mapRenderRoute();mapShow(it.w,true);mapSt.pick=it;mapInval();const t=`Couldn't find a way to ${it.name} from ${from.label||"here"}.`;toast(t);mapSay(t);return false}
+  const li=mapFirstLeg();mapRenderRoute();mapShowLeg(li,!keepView||route.plan.legs[li].w!==was);
+  if(innerWidth<=760&&!(innerHeight<=520))mapSheet("half");
+  const G=route.guide;mapSay(`Route to ${it.name}. ${G&&G.summary?G.summary+".":plural(G&&G.steps?G.steps.length:0,"step")+"."}`);
+  return true;
+}
+function mapSurprise(){
+  const idx=buildIndex().filter(x=>x.w!=="campus");if(!idx.length){toast("Nothing to pick yet: no people or rooms on any floor.");return}
+  const f=mapFromObj(mapSt.from)||{w:"",x:0,z:0},far=x=>x.w!==f.w||Math.hypot(x.x-f.x,x.z-f.z)>8;
+  const ppl=idx.filter(x=>x.kind==="desk"&&far(x)),rooms=idx.filter(x=>x.kind!=="desk"&&far(x));
+  const pool=Math.random()<.7&&ppl.length?ppl:rooms.length?rooms:ppl.length?ppl:idx,it=pool[Math.floor(Math.random()*pool.length)];
+  if(mapPick(it))toast(it.kind==="desk"?`Surprise! Go say hi to ${it.name}${it.team?" ("+it.team+")":""}`:`Surprise! Head to ${it.name}`);
+}
+$("mSurp").onclick=mapSurprise;
+// what's under a tap: a person's desk, a room or another place on this floor; a building outside
+function mapHitTest(px,py){
+  const w=mapToW(px,py),m=MAPV.model;if(!m)return null;
+  if(MAPV.kind==="campus"){
+    for(const b of m.buildings||[])if(Math.abs(w[0]-b.x)<=b.w/2&&Math.abs(w[1]-b.z)<=b.d/2)return{building:b};
+    let best=null,bd=Math.max(3,14/MAPV.view.s);for(const it of buildIndex())if(it.w==="campus"){const d=Math.hypot(it.x-w[0],it.z-w[1]);if(d<bd){bd=d;best=it}}
+    return best;
+  }
+  const idx=buildIndex().filter(x=>x.w===MAPV.w),tol=Math.max(.15,6/MAPV.view.s);
+  // desks first (they sit inside rooms and team areas)
+  let best=null,bd=Infinity;
+  (m.desks||[]).forEach((d,i)=>{if(d.person<0)return;const dx=w[0]-d.x,dz=w[1]-d.z,c=Math.cos(d.a||0),s=Math.sin(d.a||0),lx=dx*c-dz*s,lz=dx*s+dz*c,hw=(d.w||1.6)/2+tol,hd=(d.dd||.8)/2+tol;
+    if(Math.abs(lx)<=hw&&Math.abs(lz)<=hd){const e=Math.hypot(dx,dz);if(e<bd){bd=e;best=i}}});
+  if(best!=null){const it=idx.find(x=>x.kind==="desk"&&x.di===best);if(it)return it}
+  // places with a point (kitchen, restrooms...) close by
+  let near=null,nd=Math.max(1.2,10/MAPV.view.s);for(const it of idx){if(it.kind==="desk")continue;const d=Math.hypot(it.x-w[0],it.z-w[1]);if(d<nd){nd=d;near=it}}
+  if(near)return near;
+  // a room you tapped inside
+  for(const r of (MAPV.spec&&MAPV.spec.rooms)||[]){if(r.type==="open")continue;if(Math.abs(w[0]-r.x)<=r.w/2&&Math.abs(w[1]-r.z)<=r.d/2){const it=idx.find(x=>x.id==="room:"+r.id);if(it)return it}}
+  return null;
+}
+function mapTap(px,py){
+  for(const h of mapSt.hits)if(px>=h.x0&&px<=h.x1&&py>=h.y0&&py<=h.y1){if(h.act==="next"){mapShowLeg(mapSt.li+1,true);mapSay(mapLegSay(mapSt.li));return}if(h.act==="dest"&&route&&route.to){mapPopShow(route.to);return}}
+  const hit=mapHitTest(px,py);
+  if(hit&&hit.building){const k=CAMPUS.key(hit.building.id,1);if(DATA.floors[k]){mapSt.browsed=true;mapBrowse(k,true);mapSay("Showing "+floorName(k))}return}
+  if(hit)mapPopShow(hit);else{mapPopHide();mapInval()}
+}
+function mapPopShow(it){
+  mapSt.pick=it;$("mPopN").textContent=it.name;$("mPopM").textContent=it.sub||floorName(it.w);
+  const same=route&&route.to&&route.to.id===it.id&&route.to.w===it.w;$("mPopGo").textContent=same?"Show the steps":"Directions";
+  $("mPop").hidden=false;
+  // the card sits low on the map: if it would cover the place, slide the map up a little
+  if(it.w===MAPV.w){const q=mapToS(it.x,it.z),cr=$("mPop").getBoundingClientRect(),sr=$("mapStage").getBoundingClientRect(),top=cr.top-sr.top-34;
+    if(q[1]>top){MAPV.view={cx:MAPV.view.cx,cz:MAPV.view.cz+(q[1]-top)/MAPV.view.s,s:MAPV.view.s};mapSt.atFit=false}}
+  mapInval();
+}
+function mapPopHide(){if(!$("mPop").hidden)$("mPop").hidden=true;mapSt.pick=null}
+$("mPopGo").onclick=()=>{const it=mapSt.pick;if(!it)return;if(route&&route.to&&route.to.id===it.id&&route.to.w===it.w){mapPopHide();mapSheet("half");const s=$("mSteps").querySelector("button");if(s)s.focus();return}mapPick(it,false)};
+$("mPopX").onclick=()=>{mapPopHide();mapInval();$("mapCv").focus({preventScroll:true})};
+
+/* ---------- the steps ---------- */
+const MAP_GLYPH={
+  turn:'<svg viewBox="0 0 20 22" aria-hidden="true"><path d="M10 19V5M4.5 10.5L10 5l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  elev:'<svg viewBox="0 0 20 22" aria-hidden="true"><rect x="3" y="2.5" width="14" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 9.5l3-3 3 3M7 13l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  door:'<svg viewBox="0 0 20 22" aria-hidden="true"><path d="M4 20V3h9v17M13 3l3 2v15M10 12h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  arrive:'<svg viewBox="0 0 20 22" aria-hidden="true"><path d="M10 20.5s-6.5-6.6-6.5-11a6.5 6.5 0 0113 0c0 4.4-6.5 11-6.5 11z" fill="currentColor"/><circle cx="10" cy="9.5" r="2.4" fill="var(--ground)"/></svg>'};
+function mapStepGlyph(st){
+  if(st.k==="elev")return MAP_GLYPH.elev;if(st.k==="exit"||st.k==="enter")return MAP_GLYPH.door;if(st.k==="arrive"||st.k==="here")return MAP_GLYPH.arrive;
+  const d=isFinite(st.deg)?st.deg:0;return MAP_GLYPH.turn.replace("<svg ",`<svg style="transform:rotate(${Math.round(d)}deg)" `);
+}
+function mapRenderRoute(){
+  const box=$("mRoute"),has=!!(route&&route.plan&&route.to);box.hidden=!has;$("mHint").hidden=has;
+  const steps=$("mSteps");steps.innerHTML="";if(!has){mapRenderTabs();return}
+  const G=route.guide;$("mTo").textContent=route.to.name;
+  $("mSum").textContent=G&&G.summary?G.summary:`${mapDist(route.plan.len)}${route.to.w!==(route.from&&route.from.w)?" · on "+floorName(route.to.w):""}`;
+  const onFoot=route.to.w===(route.from&&route.from.w)&&route.plan.len<4;$("mDrive").hidden=$("mWalk").hidden=onFoot;
+  if(!G||!G.legs){mapRenderTabs();return}
+  for(const gl of G.legs){if(!gl.steps||!gl.steps.length)continue;
+    const sec=document.createElement("section"),h=document.createElement("h3"),a=document.createElement("span"),b=document.createElement("span");
+    a.textContent=gl.place||(gl.w==="campus"?"Outside":floorName(gl.w));b.textContent=gl.len>=.5?mapDist(gl.len):"";h.append(a,b);sec.appendChild(h);
+    const ol=document.createElement("ol");
+    for(const st of gl.steps){const li=document.createElement("li"),bt=document.createElement("button");bt.type="button";bt.dataset.n=st.n;
+      const sn=document.createElement("span");sn.className="sn";sn.textContent=st.n;sn.setAttribute("aria-hidden","true");
+      const sa=document.createElement("span");sa.className="sa";sa.innerHTML=mapStepGlyph(st);
+      const tx=document.createElement("span");tx.className="st";tx.textContent=st.text;if(st.sub){const sm=document.createElement("small");sm.textContent=st.sub;tx.appendChild(sm)}
+      bt.setAttribute("aria-label",`Step ${st.n}: ${st.text}${st.sub?". "+st.sub:""}`);
+      bt.append(sn,sa,tx);bt.onclick=()=>mapStepFocus(st);li.appendChild(bt);ol.appendChild(li)}
+    sec.appendChild(ol);steps.appendChild(sec)}
+  mapRenderTabs();mapMarkSteps();
+}
+function mapMarkSteps(){$("mSteps").querySelectorAll("button[data-n]").forEach(b=>{if(+b.dataset.n===mapSt.hi)b.setAttribute("aria-current","step");else b.removeAttribute("aria-current")})}
+// a step in the list: show its floor and center on it
+function mapStepFocus(st){
+  mapSt.hi=st.n;if(st.li!==mapSt.li)mapShowLeg(st.li,false);
+  const L=route&&route.plan&&route.plan.legs[st.li],at=st.at||(L&&L.pts.length?L.pts[L.pts.length-1]:null);
+  if(at)mapCenterOn(at[0],at[1],Math.max(MAPV.view.s,Math.min(30,mapFitS()*3)));
+  mapMarkSteps();mapInval();
+}
+const mapLegSay=li=>{const gl=mapGuideLeg(li);return gl?`${gl.place||floorName(gl.w)}: ${(gl.steps||[]).map(s=>s.text).join(". ")}`:""};
+function mapStepLeg(d){if(!route||!route.plan)return;const L=route.plan.legs;let i=mapSt.li;for(let k=0;k<L.length;k++){i+=d;if(i<0||i>=L.length)return;if(L[i].len>=.5||L[i].end.kind==="dest")break}mapShowLeg(i,true);mapSay(mapLegSay(i))}
+function mapClear(){const f=$("mRoute").contains(document.activeElement);clearRoute();mapSt.li=-1;mapSt.hi=-1;mapSt.dest=null;mapRenderRoute();mapShow(MAPV.w,false);mapSay("Route cleared");if(f)mq.focus({preventScroll:true})}
+$("mClr").onclick=mapClear;
+// the floor on screen in the floor editor: editors of the page edit it; a coworker sends a suggestion (it stays on the map)
+function mapEditLink(){const b=$("mEdit"),ok=MAPV.kind==="floor"&&!!DATA.floors[MAPV.w]&&(canSetup||(!!db&&!!myId));b.hidden=!ok;if(ok)b.textContent=canSetup?"Edit this floor":"Suggest a change to this floor";$("mSetup").hidden=!canSetup}
+$("mSetup").onclick=()=>openSetup(); // Set up opens over the map (and comes back to it)
+$("mEdit").onclick=()=>{const k=MAPV.w;if(!DATA.floors[k])return;if(canSetup)openEditor(k,{fromMap:true});else openSuggest(k)};
+
+/* ---------- into 3D ---------- */
+// the heading along the first few meters of a leg (the way the car should face at the start)
+function legYaw(l,fb){const p=l&&l.pts;if(!p||!p.length)return fb||0;for(let i=1;i<p.length;i++){const dx=p[i][0]-p[0][0],dz=p[i][1]-p[0][1];if(Math.hypot(dx,dz)>1.2)return Math.atan2(-dx,-dz)}return fb||0}
+// Drive it / Walk it: start the route in 3D, at its start (on its first floor), with the arrows on the floor
+function mapGo(m){
+  if(!route||!route.plan||!route.plan.legs.length){closeMap("3d");return}
+  if((run&&run.phase!=="done")||race){toast(`Finish or cancel the ${race?"race":"coffee run"} first (Enter)`);return}
+  const L=route.plan.legs,l0=L[0],p0=l0.pts&&l0.pts[0];if(!p0){closeMap("3d");return}
+  // face the way the first step assumes (the heading the route was planned with: "Turn around" means you face in); with none
+  // known (from your desk), along the route
+  const a0=route.from&&Number.isFinite(route.from.a)?route.from.a:legYaw(l0,0),stay=mapSt.from==="here"&&mapSt.opened===m&&mode===m&&l0.w===WKEY;
+  closeMap("go");if(camMode==="top"&&m==="drive")setCam("chase");
+  const first=route.guide&&route.guide.steps&&route.guide.steps[0];
+  const hint=()=>{if(first){toast(first.text);route.said=first.n}}; // (the status line then doesn't say it again)
+  route.hint=0;route.tr=null;route.offT=0;route.last=performance.now();route.arrived=false;
+  if(stay){routeVisuals(true);hint();return} // you're already at the start, as you were
+  if(l0.w!==WKEY){goWorld(l0.w,{mode:m,at:{x:p0[0],z:p0[1],a:a0}}).then(ok=>{if(ok){syncLeg();routeVisuals(true);hint()}});return}
+  spawnNear(p0[0],p0[1],a0);walker.x=me.x;walker.z=me.z;walker.yaw=a0;walker.pitch=-.05;
+  if(mode===m){me.camH=me.h;camYawOff=0;flyTo(m,1)}else flyTo(m,1.6);
+  syncLeg();routeVisuals(true);hint();
+}
+// See it in 3D: the overview of the floor on screen, turned north-up like the map, with the route drawn over it
+function mapSee3D(){
+  const leg=mapLeg()||(route&&route.plan?route.plan.legs[mapFirstLeg()]:null);
+  if(!leg){closeMap("3d");return}
+  if((run&&run.phase!=="done")||race){toast(`Finish or cancel the ${race?"race":"coffee run"} first (Enter)`);return}
+  closeMap("go");
+  if(leg.w!==WKEY){goWorld(leg.w,{mode:"overview"}).then(ok=>{if(ok)ovFrameRoute()});return}
+  if(mode!=="overview")flyTo("overview");ovFrameRoute();
+}
+$("mDrive").onclick=()=>mapGo("drive");
+$("mWalk").onclick=()=>mapGo("walk");
+$("mSee").onclick=mapSee3D;
+$("m3dB").onclick=()=>closeMap("3d");
+$("mPlay").onclick=()=>closeMap("3d");
+$("mMapB").onclick=()=>{mapFit();if(route&&mapLeg())mapFitLeg()};
+$("m3dNext").addEventListener("change",e=>{store.set("rc-start",e.target.checked?"3d":"map");toast(e.target.checked?"Next time the page opens in 3D. G brings the map back.":"Next time the page opens on this map.")});
+function mapSheet(s){$("mapSide").dataset.sheet=s;$("mGripT").textContent=s==="full"?"Show less of the directions":"Show more of the directions"}
+$("mGrip").onclick=()=>{const s=$("mapSide").dataset.sheet;mapSheet(s==="half"?"full":s==="full"?"peek":"half")};
+$("mZi").onclick=()=>mapZoomBy(1.4);
+$("mZo").onclick=()=>mapZoomBy(1/1.4);
+$("mFit").onclick=()=>{if(mapLeg())mapFitLeg();else mapFit()};
+$("bMap").onclick=()=>{if(mapOpen)closeMap("3d");else openMap({})};
+$("mapwrap").addEventListener("click",()=>{if(!openMap({}))$("mapwrap").blur()}); // (refused mid-race: don't keep focus, Enter and Space steer)
+$("mapwrap").addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&!mapOpen&&!(run&&run.phase!=="done")&&!race&&!fly&&!trans){e.preventDefault();e.stopPropagation();openMap({})}});
+
+/* ---------- pointer: tap a place, drag to pan, wheel / pinch to zoom ---------- */
+{const c=$("mapCv");
+  const pos=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+  c.addEventListener("pointerdown",e=>{
+    if(e.button>1)return;try{c.setPointerCapture(e.pointerId)}catch(_){}
+    const p=pos(e);mapPtrs.set(e.pointerId,p);
+    if(mapPtrs.size===2){const[a,b]=[...mapPtrs.values()];const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];mapPinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,s:MAPV.view.s,w:mapToW(mid[0],mid[1])};mapDrag=null;return}
+    mapDrag={x:p[0],y:p[1],cx:MAPV.view.cx,cz:MAPV.view.cz,moved:false,touch:e.pointerType==="touch",t0:performance.now()};
+  });
+  c.addEventListener("pointermove",e=>{
+    if(!mapPtrs.has(e.pointerId))return;const p=pos(e);mapPtrs.set(e.pointerId,p);
+    if(mapPinch&&mapPtrs.size>=2){const[a,b]=[...mapPtrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1])||1,mid=[(a[0]+b[0])/2,(a[1]+b[1])/2],s=mapClampS(mapPinch.s*d/mapPinch.d);
+      MAPV.view={cx:mapPinch.w[0]-(mid[0]-MAPV.W/2)/s,cz:mapPinch.w[1]-(mid[1]-MAPV.H/2)/s,s};mapSt.atFit=false;mapInval();return}
+    if(!mapDrag)return;const dx=p[0]-mapDrag.x,dy=p[1]-mapDrag.y;
+    if(!mapDrag.moved&&Math.hypot(dx,dy)>(mapDrag.touch?8:4))mapDrag.moved=true;
+    if(mapDrag.moved){MAPV.view={cx:mapDrag.cx-dx/MAPV.view.s,cz:mapDrag.cz-dy/MAPV.view.s,s:MAPV.view.s};mapSt.atFit=false;mapInval()}
+  });
+  const end=e=>{
+    const had=mapPtrs.delete(e.pointerId);if(!had)return;
+    if(mapPinch){if(mapPtrs.size<2)mapPinch=null;mapDrag=null;return}
+    const d=mapDrag;mapDrag=null;if(e.type==="pointerup"&&d&&!d.moved&&performance.now()-d.t0<700){const p=pos(e);mapTap(p[0],p[1])}
+  };
+  c.addEventListener("pointerup",end);c.addEventListener("pointercancel",end);
+  c.addEventListener("wheel",e=>{e.preventDefault();const p=pos(e);if(e.ctrlKey||Math.abs(e.deltaY)>=Math.abs(e.deltaX))mapZoomAt(p[0],p[1],Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015)));else{MAPV.view={cx:MAPV.view.cx+e.deltaX/MAPV.view.s,cz:MAPV.view.cz,s:MAPV.view.s};mapSt.atFit=false;mapInval()}},{passive:false});
+  c.addEventListener("dblclick",e=>{e.preventDefault();const p=pos(e);mapZoomAt(p[0],p[1],1.8)});
+}
+
+/* ---------- keys (game-4-ui's keydown hands every key here while the map is open) ---------- */
+// typing: a text field (or the From list, whose letters pick an option); a checkbox or a button is not
+const mapTyping=()=>{const a=document.activeElement;if(!a)return false;if(a.tagName==="INPUT")return!/^(checkbox|radio|button|submit|reset|range|color)$/i.test(a.type);return a.tagName==="TEXTAREA"||a.tagName==="SELECT"||a.isContentEditable};
+function mapKey(e){
+  const tp=mapTyping();
+  if(e.key==="Escape"){
+    if(mList.length){renderMres([]);return}
+    if(tp&&document.activeElement===mq&&mq.value){mq.value="";renderMres([]);return}
+    if(tp){document.activeElement.blur();return}
+    if(!$("mPop").hidden){mapPopHide();mapInval();return}
+    if(mapSt.opened!=="boot"){closeMap("3d");return}
+    return;
+  }
+  if(e.key==="/"&&!tp){e.preventDefault();mq.focus();return}
+  if(tp||e.ctrlKey||e.metaKey||e.altKey)return;
+  const onCv=document.activeElement===$("mapCv");
+  switch(e.key){
+    case"g":case"G":e.preventDefault();if(!e.repeat)closeMap("3d");return;
+    case"[":mapStepLeg(-1);return;
+    case"]":mapStepLeg(1);return;
+    case"+":case"=":mapZoomBy(1.4);return;
+    case"-":case"_":mapZoomBy(1/1.4);return;
+    case"0":if(mapLeg())mapFitLeg();else mapFit();return;
+    case"x":case"X":if(route)mapClear();return;
+    case"m":case"M":setMuted(!muted);toast(muted?"Sound off":"Sound on");return;
+  }
+  if(onCv&&/^Arrow/.test(e.key)){e.preventDefault();const k=60/MAPV.view.s,d={ArrowLeft:[-k,0],ArrowRight:[k,0],ArrowUp:[0,-k],ArrowDown:[0,k]}[e.key];MAPV.view={cx:MAPV.view.cx+d[0],cz:MAPV.view.cz+d[1],s:MAPV.view.s};mapSt.atFit=false;mapInval()}
+}
+
+/* ---------- the page's data changed (a floor saved, seating loaded): draw it again, plan the route again ---------- */
+function mapRefresh(){
+  if(!mapOpen)return;
+  const prevW=MAPV.w,prevM=MAPV.model,fit=mapSt.atFit,off=mapSt.li<0;
+  mapRenderChrome();const fv=mapSt.from;mapFromOptions();if(mapSt.fromChosen&&[...$("mFrom").options].some(o=>o.value===fv)){mapSt.from=fv;$("mFrom").value=fv}
+  if(mq.value.trim())mq.dispatchEvent(new Event("input"));
+  const d=route&&route.to||mapSt.dest;mapSt.hi=-1;
+  if(d&&route){const ok=routeTo(d,true,mapFromObj(mapSt.from));if(!ok){clearRoute();mapSay("The route no longer works: the floor changed.")}}
+  mapRenderRoute();
+  // the floor on screen: the one you browsed to, the same floor of the route, or (not touched yet) the one 3D opened on;
+  // fitted again when it's another floor, a new size, or it was fitted before
+  const re=m=>!!m&&!!prevM&&(m.w!==prevM.w||m.d!==prevM.d);
+  if(route&&route.plan&&!off){const L=route.plan.legs;let li=L.findIndex(l=>l.w===prevW);if(li<0)li=mapFirstLeg();mapShowLeg(li,L[li].w!==prevW||!!fit||re(modelFor(L[li].w)))}
+  else{const w=mapSt.browsed||off?prevW:WKEY;mapSt.li=-1;mapShow(w,w!==prevW||!!fit||re(w==="campus"?extModel():modelFor(w)))}
+}
+
 /* ---- game-4-ui.js ---- */
 /* ===================== game part 4: input, UI, search, HUD, multiplayer, data, setup, boot ===================== */
 
@@ -10133,6 +11475,7 @@ addEventListener("keydown",e=>{
   if(edOpen)return;
   audio();
   if(!$("setup").hidden){if(e.key==="Escape"&&!$("dlg")){closeSetup()}return}
+  if(mapOpen){mapKey(e);return} // the directions map has its own keys
   if(e.key==="/"&&!typing()){e.preventDefault();openFind();return}
   if(e.key==="Escape"){if(typing()){document.activeElement.blur();return}if(!$("mePop").hidden){closeMe();return}if($("panel").classList.contains("open")){closeFind();return}if(!$("result").hidden){closeResult();return}if(elevAt){elevDismissed=elevAt.id;hideElev();return}if(mode!=="overview"&&!fly&&!trans){setOpts(!optsOpen);return}}
   if(typing())return;
@@ -10145,6 +11488,7 @@ addEventListener("keydown",e=>{
   if(/^Digit[0-9]$/.test(e.code)){const n=+e.code.slice(5);if(elevAt){const b=bldgOfKey(WKEY);if(b&&n>=1&&n<=b.floors)ride(n)}return}
   switch(e.code){
     case"KeyO":overviewKey();break;
+    case"KeyG":e.preventDefault();openMap({});break; // (no "g" typed into the map's search)
     case"KeyC":if(fly||trans)break;if(mode==="overview")flyTo(WKIND==="floor"?"walk":"drive",2.2);else flyTo(mode==="walk"?"drive":"walk",1.1);break;
     case"KeyV":if(mode==="drive")cycleCam();break;
     case"KeyM":setMuted(!muted);toast(muted?"Sound off":"Sound on");break;
@@ -10289,7 +11633,8 @@ $("avChips").addEventListener("keydown",e=>{if(!/Arrow(Left|Right|Up|Down)/.test
 {const pj=$("pJump"),off=()=>{tc.jump=false;pj.dataset.on="0"};
   pj.addEventListener("pointerdown",e=>{e.preventDefault();audio();if(mode!=="drive")return;me.jumpReq=true;tc.jump=true;pj.dataset.on="1";try{pj.setPointerCapture(e.pointerId)}catch(_){}});
   pj.addEventListener("pointerup",off);pj.addEventListener("pointercancel",off);pj.addEventListener("lostpointercapture",off);pj.addEventListener("contextmenu",e=>e.preventDefault())}
-$("go").onclick=()=>{if(mode==="overview"){if(!fly&&!trans){if(camMode==="top")setCam("chase");flyTo("drive",2.4)}}else setOpts(false)};
+// Let's go in the overview: a route not started yet (planned on the map or here) starts at its start; one you were driving, where you are
+$("go").onclick=()=>{if(mode==="overview"){if(!fly&&!trans){if(route&&route.plan&&route.pending&&route.from&&route.from.w&&(route.from.w!==WKEY||Math.hypot(route.from.x-me.x,route.from.z-me.z)>3)){mapGo("drive");return}if(camMode==="top")setCam("chase");flyTo("drive",2.4)}}else setOpts(false)};
 $("bOver").onclick=()=>{if(!fly&&!trans)flyTo("overview")};
 $("bUp").onclick=()=>{if(!fly&&!trans)goCampus()};
 $("bSwap").onclick=()=>{if(!fly&&!trans)flyTo(mode==="walk"?"drive":"walk",1.1)};
@@ -10337,6 +11682,7 @@ function renderStart(){
   else{const sp=DATA.floors[WKEY];$("planT").hidden=!(sp&&sp.plan&&sp.plan.asset);$("planT").textContent=planOn?"Hide floor plan":"Show floor plan"}
   $("go").textContent=mode==="overview"?"Let's go":mode==="walk"?"Keep walking":"Keep driving";
   renderLegend();
+  if(mapOpen){mapRenderChrome();mapEditLink()} // who may edit is known once the page's capabilities arrive
 }
 
 /* ---------- where to: type a person, team, room or floor and get taken there; or a surprise ---------- */
@@ -10452,7 +11798,7 @@ function pMeUI(it){const cs=deskClaimState(it);$("pMe").hidden=!cs||cs==="taken"
 $("pMe").onclick=()=>{const it=picked;if(!it)return;const claim=deskClaimState(it)!=="mine";if(innerWidth<=760)closeFind();openMe(it,claim)};
 $("pRoute").onclick=()=>{const it=picked;if(!it)return;
   if(mode==="walk"&&it.w===WKEY){setTarget(it);tour={t:0,dur:Math.min(3.2,1+Math.hypot(it.x-walker.x,it.z-walker.z)/18),from:{x:walker.x,z:walker.z,yaw:walker.yaw,pitch:walker.pitch},to:{x:it.x,z:it.z,yaw:walker.yaw+angDiff(walker.yaw,it.a||0),pitch:-.32}};if(innerWidth<=760)closeFind();return}
-  if(routeTo(it)){if(mode==="overview"){toast("Route ready. Press Let's go to drive it.")}if(innerWidth<=760||mode!=="overview")closeFind()}};
+  if(routeTo(it)){if(mode==="overview"){ovFrameRoute();toast("Route ready. Press Let's go to drive it, or G for the steps on the map.")}if(innerWidth<=760||mode!=="overview")closeFind()}};
 $("pRace").onclick=()=>{const it=picked;if(!it)return;closeFind();startRace(it)};
 $("pView").onclick=()=>{const it=picked;if(!it)return;closeFind();if(it.w!==WKEY)goFloor(it.w,it).then(()=>{if(mode!=="overview")flyTo("overview")});else{if(mode!=="overview")flyTo("overview");setTarget(it);routeVisuals(true);ov.tx=it.x*.5;ov.tz=it.z*.5}};
 $("rand").onclick=()=>{const ppl=buildIndex().filter(x=>x.kind==="desk");if(!ppl.length)return;const local=ppl.filter(x=>x.w===WKEY),pool_=local.length&&Math.random()<.6?local:ppl;showPick(pool_[Math.floor(Math.random()*pool_.length)])};
@@ -10474,6 +11820,7 @@ function findMyDesk(){
     if(myDesk)break;
   }
   $("myDeskB").hidden=!myDesk;$("myDesk").hidden=!myDesk;$("myLook").hidden=!myDesk;
+  mapDeskChanged();
 }
 const isMyDesk=di=>!!(myDesk&&myDesk.w===WKEY&&myDesk.di===di);
 $("myDeskB").onclick=$("myDesk").onclick=()=>{if(!myDesk)return;showPick(myDesk);openFind(true);if(mode!=="overview"||myDesk.w===WKEY){routeTo(myDesk)}};
@@ -10595,7 +11942,12 @@ function hudFrame(){
   else if(race){const g=race.gates[race.gi]||race.gates[race.gates.length-1];kind="race";tx=g.x;tz=g.z;clock=race.t;txt=race.phase==="count"?"Get ready":`Gate ${race.gi+1}/${race.gates.length} · <em></em>`;em=race.dest.name;dist=Math.hypot(tx-p.x,tz-p.z)}
   else if(route){const leg=curLeg();closable=true;
     if(leg&&route.tr){kind="route";const a=route.tr.ahead||leg.pts[leg.pts.length-1];tx=a[0];tz=a[1];dist=route.tr.remain;
-      if(leg.end.kind==="dest"){txt=route.arrived?"Arrived at <em></em>":"To <em></em>";em=route.to.name}else{txt="<em></em>";em=leg.end.label||"Keep going"}}
+      if(leg.end.kind==="dest"){txt=route.arrived?"Arrived at <em></em>":"To <em></em>";em=route.to.name}else{txt="<em></em>";em=leg.end.label||"Keep going"}
+      // the next step of the directions (the same words as on the map) and how far it is; a screen reader hears each new one
+      // (the arrival line waits until you are close: far off, the bar keeps "To <name>" and its distance)
+      const st0=!route.arrived&&route.guide&&GUIDE.next(route.guide,route.li,route.tr.along),st=st0&&!(st0.k==="arrive"&&st0.li===route.li&&st0.s-route.tr.along>12)?st0:null;
+      if(st&&st.short){txt="<em></em>";em=st.short;if(st.li===route.li&&isFinite(st.s))dist=st.s-route.tr.along>.5?st.s-route.tr.along:null; // (a start step is right here: no distance)
+        if(st.n!==route.said){route.said=st.n;$("dirLive").textContent=st.text}}}
     else{kind="route";tx=route.to.x;tz=route.to.z;dist=null;txt="Finding a route to <em></em>";em=route.to.name}}
   else if(target&&target.w===WKEY){kind="pin";closable=true;tx=target.x;tz=target.z;dist=Math.hypot(tx-p.x,tz-p.z);txt="Pinned: <em></em>";em=target.name}
   else if(target){kind="pin";closable=true;tx=p.x;tz=p.z-1;dist=null;txt="<em></em> is on "+esc(floorShort(target.w)).replace(/[<>&]/g,"")+" · open Find for a route";em=target.name}
@@ -10610,10 +11962,10 @@ function hudFrame(){
 }
 function setHelp(){
   const h=$("help");
-  if(mode==="drive")h.innerHTML=me.kind==="car"?"<kbd>W A S D</kbd> drive · <kbd>Space</kbd> drift (hold through a turn: turbo) · <kbd>J</kbd> jump · <kbd>Shift</kbd> boost · <kbd>H</kbd> horn · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look"
-    :me.kind==="dog"?"<kbd>W A S D</kbd> run · <kbd>Space</kbd> jump · <kbd>Shift</kbd> sprint · <kbd>H</kbd> big woof (pushes chairs) · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look"
-    :"<kbd>W A S D</kbd> run · <kbd>Space</kbd> jump, again or hold to double jump · <kbd>Shift</kbd> sprint · <kbd>H</kbd> meow · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look";
-  else if(mode==="walk")h.innerHTML="<kbd>Click</kbd> to look around · <kbd>W A S D</kbd> walk · <kbd>Shift</kbd> run · <kbd>/</kbd> find · <kbd>L</kbd> my look · <kbd>Esc</kbd> free mouse";
+  if(mode==="drive")h.innerHTML=me.kind==="car"?"<kbd>W A S D</kbd> drive · <kbd>Space</kbd> drift (hold through a turn: turbo) · <kbd>J</kbd> jump · <kbd>Shift</kbd> boost · <kbd>H</kbd> horn · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look · <kbd>G</kbd> map"
+    :me.kind==="dog"?"<kbd>W A S D</kbd> run · <kbd>Space</kbd> jump · <kbd>Shift</kbd> sprint · <kbd>H</kbd> big woof (pushes chairs) · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look · <kbd>G</kbd> map"
+    :"<kbd>W A S D</kbd> run · <kbd>Space</kbd> jump, again or hold to double jump · <kbd>Shift</kbd> sprint · <kbd>H</kbd> meow · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look · <kbd>G</kbd> map";
+  else if(mode==="walk")h.innerHTML="<kbd>Click</kbd> to look around · <kbd>W A S D</kbd> walk · <kbd>Shift</kbd> run · <kbd>/</kbd> find · <kbd>L</kbd> my look · <kbd>G</kbd> map · <kbd>Esc</kbd> free mouse";
   else h.innerHTML="";
 }
 
@@ -10825,14 +12177,14 @@ function applyChange(ch){
   if(bootLate&&seen.c){bootLate=false;refreshWorld(true);if(route)routeTo(route.to,true);return} // the page's campus arrived after the 4 s fallback
   const here=WKEY==="campus"?ch.campus:(ch.all||ch.changed.has(WKEY)||!floorKeys().includes(WKEY));
   if(here){refreshWorld();return}
-  peopleIdx=null;recomputeLooks();findMyDesk();if(route)routeTo(route.to,true);updateBrand();renderStart();if(!$("setup").hidden)renderSetup();
+  peopleIdx=null;recomputeLooks();findMyDesk();if(route)routeTo(route.to,true);updateBrand();renderStart();if(!$("setup").hidden)renderSetup();mapRefresh();
 }
 function refreshWorld(boot){
   const keys=floorKeys();
   if(boot){ // the page's own seating just replaced the sample floor the game opened on: open the saved floor (if it exists) afresh
     const k=bootKey&&(bootKey==="campus"||keys.includes(bootKey))?bootKey:WKEY==="campus"||keys.includes(WKEY)?WKEY:(keys[0]||"campus");
     enterWorld(k);if(mode==="drive")introDrive();else poseFor(mode,camPos,camLook);
-    peopleIdx=null;recomputeLooks();findMyDesk();renderStart();if(!$("setup").hidden)renderSetup();return;
+    peopleIdx=null;recomputeLooks();findMyDesk();renderStart();if(!$("setup").hidden)renderSetup();mapRefresh();return;
   }
   // keep the viewer where they are (and moving) if their floor still exists
   const key=WKEY==="campus"||keys.includes(WKEY)?WKEY:"campus";
@@ -10840,7 +12192,7 @@ function refreshWorld(boot){
   enterWorld(key,mode==="overview"?null:p);
   if(m!=="overview"&&mode===m){if(m==="walk"){walker.x=p.x;walker.z=p.z}else{spawnNear(p.x,p.z,p.a);if(Math.hypot(me.x-p.x,me.z-p.z)<.3)Object.assign(me,vel)}}
   if(hadRun)toast("This floor was just updated, so the coffee run stopped.");else if(m!=="overview")toast("This floor was just updated.");
-  if(route)routeTo(route.to,true);peopleIdx=null;recomputeLooks();findMyDesk();renderStart();if(!$("setup").hidden)renderSetup();
+  if(route)routeTo(route.to,true);peopleIdx=null;recomputeLooks();findMyDesk();renderStart();if(!$("setup").hidden)renderSetup();mapRefresh();
 }
 // fresh = the listener has delivered a snapshot confirmed by the store (not a cached copy). Setup writes wait for all three.
 const fresh={c:false,f:false,r:false};
@@ -10864,7 +12216,7 @@ let dataSettled=false,bootLate=false; // bootLate: the 4 s fallback ran before t
 let coverTok=0;
 function showLoading(){coverTok++;const fd=$("fade"),ft=$("fadeT");ft.textContent="Loading the campus…";fd.dataset.on="1"}
 const introAtLift=()=>{if(mode==="drive")introDrive()}; // the swoop onto your car, seen (it may have run behind the cover already)
-function hideLoading(then){const tok=++coverTok;Promise.race([BAKE.ready(),sleep(2500)]).then(()=>sleep(160)).then(()=>{if(tok!==coverTok||trans||$("fade").dataset.on!=="1")return;BAKE.reveal();$("fade").dataset.on="0";if(then)then()})} // (a floor change mid-wait lifts its own fade: nothing left to lift or swoop)
+function hideLoading(then){const tok=++coverTok;Promise.race([BAKE.ready(),sleep(2500)]).then(()=>sleep(160)).then(()=>{if(tok!==coverTok||trans||$("fade").dataset.on!=="1")return;if(!mapOpen)BAKE.reveal();$("fade").dataset.on="0";if(then)then()})} // (over the map, 3D isn't seen yet: closeMap reveals) // (a floor change mid-wait lifts its own fade: nothing left to lift or swoop)
 
 /* ---------- auto floor plans for imported people (keeps the floor's rooms, re-divides team areas by headcount) ---------- */
 function autoFloor(base,roster,teams){
@@ -10902,7 +12254,7 @@ const FIELDS=[["name","Full name"],["first","First name"],["last","Last name"],[
 function el(tag,props,kids){const e=document.createElement(tag);if(props)for(const k in props){if(props[k]==null||props[k]===false)continue;if(k==="text")e.textContent=props[k];else if(k==="cls")e.className=props[k];else if(k.startsWith("on"))e[k]=props[k];else e.setAttribute(k,props[k])}(kids||[]).forEach(c=>c&&e.appendChild(typeof c==="string"?document.createTextNode(c):c));return e}
 // unsaved edits in the Teams and Names sections survive re-renders (snapshots, imports, other saves)
 const setupDraft={teams:{},names:{},campus:null};let setupOpener=null;
-const INERT_IDS=["stage","bar","start","side","panel","mePop","mapwrap","status","speedo","look","help","elev","touch","result","funHud"];
+const INERT_IDS=["stage","bar","start","side","panel","mePop","mapwrap","status","speedo","look","help","elev","touch","result","funHud","mapScr"];
 function setInert(on){INERT_IDS.forEach(id=>{const e=$(id);if(e){if(on)e.setAttribute("inert","");else e.removeAttribute("inert")}})}
 function openSetup(){setupOpener=document.activeElement;$("setup").hidden=false;setInert(true);renderSetup();const h=$("setupBox")&&$("setupBox").querySelector("h2");h&&h.focus()}
 function closeSetup(){$("setup").hidden=true;imp=null;setupDraft.teams={};setupDraft.names={};setupDraft.campus=null;setInert(false);if(setupOpener&&setupOpener.focus&&document.contains(setupOpener))setupOpener.focus();setupOpener=null}
@@ -11102,7 +12454,7 @@ function openEditor(key,o){
         const pk=CAMPUS.parseKey(key),bb=bldg(pk.b);
         if(pk.f===1&&bb&&(Math.abs(bb.w-s.w)>.01||Math.abs(bb.d-s.d)>.01)){try{await saveCampus({buildings:DATA.campus.buildings.map(b=>b.id===bb.id?Object.assign({},b,{w:clamp(s.w,12,300),d:clamp(s.d,12,300)}):b)},true)}catch(_){}}
         toast(floorName(key)+" saved");if(o.onSaved)await o.onSaved()},
-      onClose:()=>{edOpen=false;stopKeys();if(canSetup&&!o.suggest){openSetup()}}
+      onClose:()=>{edOpen=false;stopKeys();if(canSetup&&!o.suggest&&!(o.fromMap&&mapOpen)){openSetup()}else if(mapOpen){mapInval();const f=$("mEdit");if(f&&!f.hidden)f.focus()}}
     });
   }catch(e){console.error(e);edOpen=false;toast("The floor editor couldn't open.")}
 }
@@ -11377,7 +12729,7 @@ function walkFrame(dt){
 function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(.05,(now-last)/1000);last=now;if(!(dt>0)||!WM)return;
-  if(edOpen){if(presT>1){presT=0;sendPresence()}presT+=dt;return} // the editor covers the screen: skip simulation and rendering
+  if(edOpen||mapOpen){if(presT>1){presT=0;sendPresence()}presT+=dt;return} // the editor or the directions map covers the screen: skip simulation and rendering
   T+=dt;
   const ctl=mode==="drive"&&!fly&&!trans&&!((run&&run.phase==="count")||(race&&race.phase==="count"))&&$("result").hidden?readDrive():IDLE;
   const bctl=BOTPATH.length?botCtl(bot,dt):IDLE,n=Math.max(1,Math.ceil(dt/(1/120)));
@@ -11436,7 +12788,10 @@ HD.restyle(); // sizes the canvas for the quality level (and sets up Studio's po
 const bootKey=store.get("rc-world");
 {const ks=floorKeys();enterWorld(bootKey&&(bootKey==="campus"||ks.includes(bootKey))?bootKey:(ks[0]||"campus"))}
 setAvatar(me.kind);setMuted(muted);setOpts(true);updateRunBtn();
-introDrive();
+// the page opens on the directions map (the floor plan, Where to?, the way there step by step). "Open in 3D next time" (or a
+// #3d link, which the bake tools use) opens in the driver's seat as before; G or the 3D button switches either way.
+if(/(^|[#&,])3d(?![a-z0-9])/i.test(location.hash)||store.get("rc-start")==="3d")introDrive();
+else{setMode("overview");poseFor("overview",camPos,camLook);camera.fov=fovFor("overview");camera.updateProjectionMatrix();openMap({home:true})}
 // remember the floor, but never the sample floor shown while the page's own data is still loading
 const saveWorld=()=>{if(dataSettled&&!bootLate)store.set("rc-world",WKEY)};
 addEventListener("pagehide",saveWorld);

@@ -2,7 +2,8 @@
    A full-screen overlay for drawing one floor: walls, glass, rooms, team areas and desks; lining up a real
    floor-plan image; importing CAD walls (DXF) and facilities desk coordinates. Written for facilities/HR people,
    not CAD experts: everything snaps, everything undoes, and nothing throws on messy data.
-   All pure logic lives in T (exposed as EDITOR._t for node tests). The DOM/canvas layer only runs inside open().
+   All pure logic lives in T (exposed as EDITOR._t for node tests). The DOM/canvas layer only runs inside open();
+   EDITOR.painter(ctx,S,env) lends the floor drawing (no editing overlay) to the directions map.
    Frame (SPEC): meters, origin = plate center, +x east, +z south; yaw a with forward = (-sin a, -cos a). */
 const EDITOR=(()=>{
 
@@ -799,6 +800,200 @@ function open(opts){
 }
 function isOpen(){return!!live}
 
+/* ================================================================ floor painter (shared with the directions map) */
+// EDITOR.painter(ctx,S,env): the editor's floor drawing without its editing overlay.
+// S belongs to the caller and is read on every call, never cached: {spec (normalized), model (FloorModel or null),
+// view:{cx,cz,s} (world point at the canvas center, CSS px per meter; may be replaced by a new object), W, H (CSS px), dpr}.
+// env: {root (its CSS variables give the colors), win (for getComputedStyle), teams (as opts.teams), images (asset -> {img,ok})}.
+// paint(C,flags) draws ground to labels; the caller sets ctx.setTransform(dpr,0,0,dpr,0,0) first.
+// flags {grid,plan,zoneSub,emptyZone} all default to true; false drops the 1/5 m grid, the traced plan image,
+// the zone arrangement line and the "No team yet" label.
+function makePainter(ctx,S,env){
+  env=env&&typeof env==="object"?env:{};
+  const win=env.win,root=env.root,teams=env.teams&&typeof env.teams==="object"?env.teams:{};
+  const images=env.images&&typeof env.images.get==="function"?env.images:new Map();
+  const toS=(x,z)=>[(x-S.view.cx)*S.view.s+S.W/2,(z-S.view.cz)*S.view.s+S.H/2];
+  const toW=(sx,sy)=>[(sx-S.W/2)/S.view.s+S.view.cx,(sy-S.H/2)/S.view.s+S.view.cz];
+  const tcache=new Map();
+  function tcol(team){const k=str(team).toLowerCase();if(!tcache.has(k))tcache.set(k,teamColor(teams,str(team)));return tcache.get(k)}
+  function arrLabel(z){return z.arr?ARR_NAMES[z.arr]:"Team default · "+ARR_NAMES[teamArr(teams,z.team)]}
+  // team colors: the built floor's own colors win over the palette guess
+  function seed(m){tcache.clear();arr(m&&m.teams).forEach(t=>{if(t&&t.team&&HEX.test(str(t.color)))tcache.set(str(t.team).toLowerCase(),str(t.color))})}
+  // label fits are cached so panning measures nothing; nothing is cached while a web font loads, and any change of
+  // font status drops the cache (checked on every fit, so the map's own labels and pills are covered without paint())
+  const fits=new Map();let fontsWere="loaded";
+  function fontStatus(){try{const f=win&&win.document&&win.document.fonts;return f&&f.status||"loaded"}catch(_){return"loaded"}}
+  function colors(){
+    const cs=win&&root&&win.getComputedStyle?win.getComputedStyle(root):null,g=(n,d)=>(cs&&cs.getPropertyValue(n)||"").trim()||d;
+    const ground=g("--ground","#EEF0EA"),dark=isDark(ground);
+    return{ground,dark,ink:g("--ink",dark?"#EEF0F7":"#1F2421"),muted:g("--muted","#5D655F"),line:g("--line","rgba(31,36,33,.14)"),accent:g("--accent","#E4572E"),
+      plate:g("--btn",dark?"rgba(255,255,255,.06)":"#fff"),display:g("--display","system-ui,sans-serif"),mono:g("--mono","ui-monospace,monospace"),
+      glass:dark?"#6CB4FF":"#2F80D1",danger:dark?"#FF8A80":"#D23B3B",ramp:"#E8B43A",exit:dark?"#4CD08A":"#1F9D57",plant:dark?"#5FBF6A":"#4E9A57"};
+  }
+  function rotRect(x,z,w,d,a){
+    const p=toS(x,z),s=S.view.s,c=Math.cos(a),n=Math.sin(a),hw=w*s/2,hd=d*s/2;
+    const P=(lx,lz)=>[p[0]+lx*c+lz*n,p[1]-lx*n+lz*c];
+    const q=[P(-hw,-hd),P(hw,-hd),P(hw,hd),P(-hw,hd)];
+    ctx.moveTo(q[0][0],q[0][1]);for(let k=1;k<4;k++)ctx.lineTo(q[k][0],q[k][1]);ctx.closePath();
+  }
+  function segPath(list){for(const g of list){const a=toS(g[0],g[1]),b=toS(g[2],g[3]);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1])}}
+  function fitText(t,maxW){
+    t=str(t);if(!t)return"";if(!maxW)return t;
+    const st=fontStatus();if(st!==fontsWere){fits.clear();fontsWere=st}
+    if(st!=="loaded")return fitNow(t,maxW);
+    const k=ctx.font+"|"+t+"|"+maxW;let r=fits.get(k);
+    if(r===undefined){r=fitNow(t,maxW);if(fontStatus()!=="loaded")return r;if(fits.size>2000)fits.clear();fits.set(k,r)}   // measuring can start a load
+    return r;
+  }
+  function fitNow(t,maxW){
+    if(ctx.measureText(t).width<=maxW)return t;
+    if(maxW<14)return"";
+    let lo=0,hi=t.length;while(lo<hi){const mid=(lo+hi+1)>>1;if(ctx.measureText(t.slice(0,mid)+"…").width<=maxW)lo=mid;else hi=mid-1}
+    return lo>=2?t.slice(0,lo)+"…":"";
+  }
+  function drawLabels(C,labels){
+    ctx.textBaseline="middle";ctx.lineJoin="round";
+    for(const L of labels){
+      ctx.font=L.font;const t=fitText(L.text,L.maxW);if(!t)continue;
+      ctx.textAlign=L.align||"center";ctx.lineWidth=3;ctx.strokeStyle=C.ground;ctx.strokeText(t,L.x,L.y);ctx.fillStyle=L.color;ctx.fillText(t,L.x,L.y);
+    }
+  }
+  function paint(C,flags){
+    const F=flags||{},s=S.view.s,W=S.W,H=S.H,sp=S.spec;
+    ctx.globalAlpha=1;ctx.setLineDash([]);ctx.lineCap="butt";
+    ctx.fillStyle=C.ground;ctx.fillRect(0,0,W,H);
+    const v0=toW(0,0),v1=toW(W,H);
+    const vis=(x0,z0,x1,z1)=>x1>=v0[0]&&x0<=v1[0]&&z1>=v0[1]&&z0<=v1[1];
+    const hw=sp.w/2,hd=sp.d/2,P0=toS(-hw,-hd);
+    ctx.fillStyle=C.plate;ctx.fillRect(P0[0],P0[1],sp.w*s,sp.d*s);
+    // plan image
+    if(sp.plan&&F.plan!==false){
+      const p=sp.plan,q=toS(p.x,p.z),rec=images.get(p.asset);
+      if(rec&&rec.ok){ctx.globalAlpha=clamp(p.opacity,.05,1);try{ctx.drawImage(rec.img,q[0],q[1],p.w*s,p.d*s)}catch(_){}ctx.globalAlpha=1}
+      else{ctx.setLineDash([4,4]);ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.strokeRect(q[0],q[1],p.w*s,p.d*s);ctx.setLineDash([])}
+    }
+    // grid: 1 m minor (when it is at least 7 px apart), 5 m major, inside the plate
+    if(F.grid!==false){
+      const x0=Math.max(-hw,v0[0]),x1=Math.min(hw,v1[0]),z0=Math.max(-hd,v0[1]),z1=Math.min(hd,v1[1]);
+      if(x1>x0&&z1>z0){
+        const lines=(step,skip)=>{ctx.beginPath();
+          for(let x=Math.ceil(x0/step)*step;x<=x1;x+=step){if(skip&&Math.round(x)%skip===0)continue;const X=Math.round(toS(x,0)[0])+.5;ctx.moveTo(X,toS(0,z0)[1]);ctx.lineTo(X,toS(0,z1)[1])}
+          for(let z=Math.ceil(z0/step)*step;z<=z1;z+=step){if(skip&&Math.round(z)%skip===0)continue;const Z=Math.round(toS(0,z)[1])+.5;ctx.moveTo(toS(x0,0)[0],Z);ctx.lineTo(toS(x1,0)[0],Z)}
+          ctx.stroke()};
+        ctx.strokeStyle=C.line;ctx.lineWidth=1;
+        if(s>=7){ctx.globalAlpha=.55;lines(1,5);ctx.globalAlpha=1}
+        if(s*5>=7){ctx.globalAlpha=1;lines(5,0)}
+      }
+    }
+    const labels=[];
+    // zones
+    sp.zones.forEach(z=>{
+      const r=rectOf(z);if(!vis(r.x0,r.z0,r.x1,r.z1))return;
+      const col=tcol(z.team),a=toS(r.x0,r.z0),w=z.w*s,d=z.d*s;
+      ctx.globalAlpha=.2;ctx.fillStyle=col;ctx.fillRect(a[0],a[1],w,d);ctx.globalAlpha=1;
+      ctx.setLineDash([6,4]);ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.strokeRect(a[0]+.75,a[1]+.75,Math.max(0,w-1.5),Math.max(0,d-1.5));ctx.setLineDash([]);
+      if(w>48&&d>26){
+        if(z.team||F.emptyZone!==false)labels.push({text:z.team||"No team yet",x:a[0]+6,y:a[1]+11,font:`700 12px ${C.display}`,color:C.ink,align:"left",maxW:w-12});
+        if(d>44&&F.zoneSub!==false)labels.push({text:arrLabel(z),x:a[0]+6,y:a[1]+26,font:`500 11px ${C.display}`,color:C.muted,align:"left",maxW:w-12});
+      }
+    });
+    drawModel(C,vis,labels);
+    // rooms
+    sp.rooms.forEach(r=>{
+      const q=rectOf(r);if(!vis(q.x0,q.z0,q.x1,q.z1))return;
+      const col=ROOM_COLOR[r.type]||C.muted,a=toS(q.x0,q.z0),w=r.w*s,d=r.d*s,solid=!r.door&&r.type!=="open";
+      if(r.type!=="open"){ctx.globalAlpha=solid?.22:.07;ctx.fillStyle=col;ctx.fillRect(a[0],a[1],w,d);ctx.globalAlpha=1}
+      ctx.beginPath();
+      if(r.type==="elevator"){ctx.moveTo(a[0],a[1]);ctx.lineTo(a[0]+w,a[1]+d);ctx.moveTo(a[0]+w,a[1]);ctx.lineTo(a[0],a[1]+d)}
+      if(r.type==="stairs"){const along=r.w>=r.d,n=Math.min(40,Math.floor((along?r.w:r.d)/.3));for(let k=1;k<n;k++){const f=k/n;if(along){ctx.moveTo(a[0]+w*f,a[1]);ctx.lineTo(a[0]+w*f,a[1]+d)}else{ctx.moveTo(a[0],a[1]+d*f);ctx.lineTo(a[0]+w,a[1]+d*f)}}}
+      ctx.strokeStyle=col;ctx.globalAlpha=.55;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1;
+      ctx.beginPath();segPath(roomOutline(r));
+      ctx.strokeStyle=col;ctx.lineWidth=clamp(.12*s,1.5,5);if(r.type==="open")ctx.setLineDash([5,4]);ctx.stroke();ctx.setLineDash([]);
+      if(r.type==="elevator"&&r.door){   // closed elevator doors: a thick 1 m bar in the middle of the door side
+        const m={n:[r.x,q.z0],s:[r.x,q.z1],e:[q.x1,r.z],w:[q.x0,r.z]}[r.door],ax=r.door==="n"||r.door==="s",c=toS(m[0],m[1]);
+        ctx.beginPath();ctx.moveTo(c[0]-(ax?.5*s:0),c[1]-(ax?0:.5*s));ctx.lineTo(c[0]+(ax?.5*s:0),c[1]+(ax?0:.5*s));ctx.lineWidth=clamp(.3*s,2.5,8);ctx.stroke();
+      }
+      if(w>30&&d>16){
+        labels.push({text:r.name||ROOM_NAME[r.type],x:a[0]+w/2,y:a[1]+d/2-(d>40?6:0),font:`700 12px ${C.display}`,color:C.ink,maxW:w-6});
+        if(d>40&&r.name)labels.push({text:(ROOM_NAME[r.type]||"").replace(/ \(.*\)$/,"")+(r.type==="office"?" · "+r.id:""),x:a[0]+w/2,y:a[1]+d/2+9,font:`500 10px ${C.mono}`,color:C.muted,maxW:w-6});
+      }
+    });
+    // walls and glass
+    ctx.lineCap="round";
+    if(sp.walls.length){ctx.beginPath();segPath(sp.walls);ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(2,.15*s);ctx.stroke()}
+    if(sp.glass.length){
+      ctx.beginPath();segPath(sp.glass);ctx.strokeStyle=C.glass;const lw=Math.max(2,.1*s);ctx.lineWidth=lw;ctx.stroke();
+      if(lw>=5){ctx.beginPath();segPath(sp.glass);ctx.strokeStyle=C.plate==="#fff"?"#fff":C.ground;ctx.lineWidth=lw*.35;ctx.stroke()}
+    }
+    ctx.lineCap="butt";
+    // explicit desks: outline + facing tick (the model draws their fill)
+    ctx.beginPath();
+    for(const d of sp.desks){if(!vis(d.x-1,d.z-1,d.x+1,d.z+1))continue;rotRect(d.x,d.z,DESK_W,DESK_D,d.a)}
+    ctx.strokeStyle=C.ink;ctx.lineWidth=1.5;ctx.stroke();
+    if(s>=10){
+      ctx.beginPath();
+      for(const d of sp.desks){if(!vis(d.x-1,d.z-1,d.x+1,d.z+1))continue;const c=toS(d.x,d.z),fx=-Math.sin(d.a),fz=-Math.cos(d.a),L=DESK_D*.45*s;
+        ctx.moveTo(c[0]+fx*L,c[1]+fz*L);ctx.lineTo(c[0]-fz*L*.45,c[1]+fx*L*.45);ctx.lineTo(c[0]+fz*L*.45,c[1]-fx*L*.45);ctx.closePath()}
+      ctx.fillStyle=C.ink;ctx.fill();
+    }
+    // exterior shell
+    ctx.beginPath();segPath(plateOutline(sp));ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(2.5,.3*s);ctx.lineCap="square";ctx.stroke();ctx.lineCap="butt";
+    if(sp.door){
+      const dr=sp.door,along=dr.side==="n"||dr.side==="s",L=along?sp.w:sp.d,gw=clamp(dr.w,.5,L),c=clamp(dr.at,-L/2+gw/2,L/2-gw/2);
+      const pt=along?[c,dr.side==="n"?-hd-1.2:hd+1.2]:[dr.side==="w"?-hw-1.2:hw+1.2,c],q=toS(pt[0],pt[1]);
+      labels.push({text:"Entrance",x:q[0],y:q[1],font:`700 11px ${C.display}`,color:C.exit});
+    }
+    drawLabels(C,labels);
+  }
+  function drawModel(C,vis,labels){
+    const m=S.model;if(!m)return;const s=S.view.s;
+    // partitions (cubicle / office walls generated by the layout)
+    const parts=arr(m.walls).filter(w=>w&&w.kind==="part"&&[w.x1,w.z1,w.x2,w.z2].every(isNum));
+    if(parts.length){ctx.beginPath();segPath(parts.map(w=>[w.x1,w.z1,w.x2,w.z2]));ctx.strokeStyle=C.muted;ctx.globalAlpha=.6;ctx.lineWidth=Math.max(1,.06*s);ctx.stroke();ctx.globalAlpha=1}
+    // furniture & equipment
+    const rects=new Path2D(),rounds=new Path2D(),plants=new Path2D();
+    for(const it of arr(m.items)){
+      if(!it||!isNum(it.x)||!isNum(it.z)||it.t==="elevdoor")continue;
+      const w=Math.max(.1,num(it.w,.5)),d=Math.max(.1,num(it.d,w)),r=Math.max(w,d);
+      if(!vis(it.x-r,it.z-r,it.x+r,it.z+r))continue;
+      const c=toS(it.x,it.z);
+      if(it.t==="plant"){plants.moveTo(c[0]+w/2*s,c[1]);plants.arc(c[0],c[1],Math.max(1.5,w/2*s),0,2*PI)}
+      else if(it.t==="table"){rounds.moveTo(c[0]+w/2*s,c[1]);rounds.arc(c[0],c[1],Math.max(1.5,w/2*s),0,2*PI)}
+      else{
+        const a=num(it.a,0),cc=Math.cos(a),nn=Math.sin(a),hw=w*s/2,hd=d*s/2,Q=(lx,lz)=>[c[0]+lx*cc+lz*nn,c[1]-lx*nn+lz*cc],k=[Q(-hw,-hd),Q(hw,-hd),Q(hw,hd),Q(-hw,hd)];
+        rects.moveTo(k[0][0],k[0][1]);for(let j=1;j<4;j++)rects.lineTo(k[j][0],k[j][1]);rects.closePath();
+      }
+    }
+    ctx.fillStyle=C.muted;ctx.globalAlpha=.16;ctx.fill(rects);ctx.fill(rounds);ctx.globalAlpha=.55;ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.stroke(rects);ctx.stroke(rounds);
+    ctx.globalAlpha=.75;ctx.fillStyle=C.plant;ctx.fill(plants);ctx.globalAlpha=1;
+    // chairs
+    if(s>=8){
+      const ch=new Path2D();
+      for(const c of arr(m.chairs)){if(!c||!isNum(c.x)||!isNum(c.z)||!vis(c.x-.3,c.z-.3,c.x+.3,c.z+.3))continue;const p=toS(c.x,c.z);ch.moveTo(p[0]+.22*s,p[1]);ch.arc(p[0],p[1],.22*s,0,2*PI)}
+      ctx.fillStyle=C.muted;ctx.globalAlpha=.35;ctx.fill(ch);ctx.globalAlpha=1;
+    }
+    // desks: occupied ones filled with the team color (darker), open ones hollow
+    const people=arr(m.people);
+    for(const d of arr(m.desks)){
+      if(!d||!isNum(d.x)||!isNum(d.z))continue;
+      const w=Math.max(.2,num(d.w,DESK_W)),dd=Math.max(.2,num(d.dd,DESK_D)),r=Math.max(w,dd);
+      if(!vis(d.x-r,d.z-r,d.x+r,d.z+r))continue;
+      const occ=isNum(d.person)&&d.person>=0,per=occ?people[d.person]:null;
+      ctx.beginPath();rotRect(d.x,d.z,w,dd,num(d.a,0));
+      if(occ){ctx.fillStyle=tcol(d.team||(per&&per.team));ctx.globalAlpha=.85;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=C.ink;ctx.globalAlpha=.45;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1}
+      else{ctx.fillStyle=C.plate;ctx.fill();ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.stroke()}
+      if(s>=30&&per&&per.name){const p=toS(d.x,d.z);labels.push({text:shortName(per.name,s>=70),x:p[0],y:p[1],font:`600 10px ${C.display}`,color:C.ink,maxW:Math.max(w,dd)*s-4})}
+    }
+    // elevator pads, exit pad, coffee pickup, ramps
+    for(const e of arr(m.elevators)){const p=e&&e.pad;if(!p||!isNum(p.x)||!isNum(p.z))continue;const c=toS(p.x,p.z);ctx.beginPath();ctx.arc(c[0],c[1],num(p.r,1)*s,0,2*PI);ctx.setLineDash([4,3]);ctx.strokeStyle=C.ink;ctx.globalAlpha=.6;ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1}
+    if(m.exit&&isNum(m.exit.x)&&isNum(m.exit.z)){const c=toS(m.exit.x,m.exit.z);ctx.beginPath();ctx.arc(c[0],c[1],num(m.exit.r,1.2)*s,0,2*PI);ctx.fillStyle=C.exit;ctx.globalAlpha=.2;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=C.exit;ctx.lineWidth=1.5;ctx.stroke()}
+    const pk=m.kitchen&&m.kitchen.pickup;
+    if(pk&&isNum(pk.x)&&isNum(pk.z)){const c=toS(pk.x,pk.z);ctx.beginPath();ctx.arc(c[0],c[1],num(pk.r,.9)*s,0,2*PI);ctx.strokeStyle="#A0522D";ctx.setLineDash([3,3]);ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([])}
+    for(const r of arr(m.ramps)){if(!r||!isNum(r.x)||!isNum(r.z))continue;const L=num(r.len,1.4),Wd=num(r.w,1.2);ctx.beginPath();rotRect(r.x,r.z,r.ax==="z"?Wd:L,r.ax==="z"?L:Wd,0);ctx.fillStyle=C.ramp;ctx.globalAlpha=.7;ctx.fill();ctx.globalAlpha=1}
+  }
+  return{toS,toW,colors,paint,seed,tcol,arrLabel,drawLabels,fitText,rotRect,segPath};
+}
+
 function makeEditor(opts){
   const doc=document,win=window;
   injectStyle();
@@ -869,12 +1064,8 @@ function makeEditor(opts){
   const sameSel=(a,b)=>!!a&&!!b&&a.kind===b.kind&&a.i===b.i||!a&&!b;
   const later=(fn,ms)=>{const id=setTimeout(()=>{S.timers.delete(id);if(S.alive)fn()},ms);S.timers.add(id);return id};
   const tapWord=t=>COARSE?t.replace(/\bClick\b/g,"Tap").replace(/\bclick\b/g,"tap"):t;
-  const toS=(x,z)=>[(x-S.view.cx)*S.view.s+S.W/2,(z-S.view.cz)*S.view.s+S.H/2];
-  const toW=(sx,sy)=>[(sx-S.W/2)/S.view.s+S.view.cx,(sy-S.H/2)/S.view.s+S.view.cz];
+  const P=makePainter(ctx,S,{root,win,teams,images}),{toS,toW,colors,rotRect,segPath,fitText,drawLabels}=P;
   const evPos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-  const tcache=new Map();
-  function tcol(team){const k=str(team).toLowerCase();if(!tcache.has(k))tcache.set(k,teamColor(teams,str(team)));return tcache.get(k)}
-  function arrLabel(z){return z.arr?ARR_NAMES[z.arr]:"Team default · "+ARR_NAMES[teamArr(teams,z.team)]}
   // roster desk numbers set the numbering pattern; ids the preview invented for auto desks are only avoided
   function nextDeskId(sp){return suggestDeskId(sp,roster.map(r=>r.desk),arr(S.model&&S.model.desks).map(d=>d&&d.id))}
   function ends(){if(S.endsRev!==S.rev){S.ends=collectEnds(S.spec);S.endsRev=S.rev}return S.ends}
@@ -914,8 +1105,7 @@ function makeEditor(opts){
   function runBuild(){
     if(!S.alive)return;
     S.lastBuild=performance.now();
-    try{const m=opts.build(clone(S.spec));S.model=m&&typeof m==="object"?m:null;S.modelErr=null;tcache.clear();
-      arr(S.model&&S.model.teams).forEach(t=>{if(t&&t.team&&HEX.test(str(t.color)))tcache.set(str(t.team).toLowerCase(),str(t.color))})}
+    try{const m=opts.build(clone(S.spec));S.model=m&&typeof m==="object"?m:null;S.modelErr=null;P.seed(S.model)}
     catch(err){S.modelErr=msgOf(err)||"error"}
     invalidate();refreshPanel();
   }
@@ -1939,168 +2129,11 @@ function makeEditor(opts){
   }
 
   /* ---------- drawing ---------- */
-  function colors(){
-    const cs=win.getComputedStyle(root),g=(n,d)=>(cs.getPropertyValue(n)||"").trim()||d;
-    const ground=g("--ground","#EEF0EA"),dark=isDark(ground);
-    return{ground,dark,ink:g("--ink",dark?"#EEF0F7":"#1F2421"),muted:g("--muted","#5D655F"),line:g("--line","rgba(31,36,33,.14)"),accent:g("--accent","#E4572E"),
-      plate:g("--btn",dark?"rgba(255,255,255,.06)":"#fff"),display:g("--display","system-ui,sans-serif"),mono:g("--mono","ui-monospace,monospace"),
-      glass:dark?"#6CB4FF":"#2F80D1",danger:dark?"#FF8A80":"#D23B3B",ramp:"#E8B43A",exit:dark?"#4CD08A":"#1F9D57",plant:dark?"#5FBF6A":"#4E9A57"};
-  }
-  function rotRect(x,z,w,d,a){
-    const p=toS(x,z),s=S.view.s,c=Math.cos(a),n=Math.sin(a),hw=w*s/2,hd=d*s/2;
-    const P=(lx,lz)=>[p[0]+lx*c+lz*n,p[1]-lx*n+lz*c];
-    const q=[P(-hw,-hd),P(hw,-hd),P(hw,hd),P(-hw,hd)];
-    ctx.moveTo(q[0][0],q[0][1]);for(let k=1;k<4;k++)ctx.lineTo(q[k][0],q[k][1]);ctx.closePath();
-  }
-  function segPath(list){for(const g of list){const a=toS(g[0],g[1]),b=toS(g[2],g[3]);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1])}}
-  function fitText(t,maxW){
-    t=str(t);if(!t)return"";if(!maxW||ctx.measureText(t).width<=maxW)return t;
-    if(maxW<14)return"";
-    let lo=0,hi=t.length;while(lo<hi){const mid=(lo+hi+1)>>1;if(ctx.measureText(t.slice(0,mid)+"…").width<=maxW)lo=mid;else hi=mid-1}
-    return lo>=2?t.slice(0,lo)+"…":"";
-  }
-  function drawLabels(C,labels){
-    ctx.textBaseline="middle";ctx.lineJoin="round";
-    for(const L of labels){
-      ctx.font=L.font;const t=fitText(L.text,L.maxW);if(!t)continue;
-      ctx.textAlign=L.align||"center";ctx.lineWidth=3;ctx.strokeStyle=C.ground;ctx.strokeText(t,L.x,L.y);ctx.fillStyle=L.color;ctx.fillText(t,L.x,L.y);
-    }
-  }
   function draw(){
     S.raf=0;
     if(!S.alive||S.W<2||S.H<2)return;
-    const C=colors(),s=S.view.s,W=S.W,H=S.H,sp=S.spec;
-    ctx.setTransform(S.dpr,0,0,S.dpr,0,0);ctx.globalAlpha=1;ctx.setLineDash([]);ctx.lineCap="butt";
-    ctx.fillStyle=C.ground;ctx.fillRect(0,0,W,H);
-    const v0=toW(0,0),v1=toW(W,H);
-    const vis=(x0,z0,x1,z1)=>x1>=v0[0]&&x0<=v1[0]&&z1>=v0[1]&&z0<=v1[1];
-    const hw=sp.w/2,hd=sp.d/2,P0=toS(-hw,-hd);
-    ctx.fillStyle=C.plate;ctx.fillRect(P0[0],P0[1],sp.w*s,sp.d*s);
-    // plan image
-    if(sp.plan){
-      const p=sp.plan,q=toS(p.x,p.z),rec=images.get(p.asset);
-      if(rec&&rec.ok){ctx.globalAlpha=clamp(p.opacity,.05,1);try{ctx.drawImage(rec.img,q[0],q[1],p.w*s,p.d*s)}catch(_){}ctx.globalAlpha=1}
-      else{ctx.setLineDash([4,4]);ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.strokeRect(q[0],q[1],p.w*s,p.d*s);ctx.setLineDash([])}
-    }
-    // grid: 1 m minor (when it is at least 7 px apart), 5 m major, inside the plate
-    {
-      const x0=Math.max(-hw,v0[0]),x1=Math.min(hw,v1[0]),z0=Math.max(-hd,v0[1]),z1=Math.min(hd,v1[1]);
-      if(x1>x0&&z1>z0){
-        const lines=(step,skip)=>{ctx.beginPath();
-          for(let x=Math.ceil(x0/step)*step;x<=x1;x+=step){if(skip&&Math.round(x)%skip===0)continue;const X=Math.round(toS(x,0)[0])+.5;ctx.moveTo(X,toS(0,z0)[1]);ctx.lineTo(X,toS(0,z1)[1])}
-          for(let z=Math.ceil(z0/step)*step;z<=z1;z+=step){if(skip&&Math.round(z)%skip===0)continue;const Z=Math.round(toS(0,z)[1])+.5;ctx.moveTo(toS(x0,0)[0],Z);ctx.lineTo(toS(x1,0)[0],Z)}
-          ctx.stroke()};
-        ctx.strokeStyle=C.line;ctx.lineWidth=1;
-        if(s>=7){ctx.globalAlpha=.55;lines(1,5);ctx.globalAlpha=1}
-        if(s*5>=7){ctx.globalAlpha=1;lines(5,0)}
-      }
-    }
-    const labels=[];
-    // zones
-    sp.zones.forEach(z=>{
-      const r=rectOf(z);if(!vis(r.x0,r.z0,r.x1,r.z1))return;
-      const col=tcol(z.team),a=toS(r.x0,r.z0),w=z.w*s,d=z.d*s;
-      ctx.globalAlpha=.2;ctx.fillStyle=col;ctx.fillRect(a[0],a[1],w,d);ctx.globalAlpha=1;
-      ctx.setLineDash([6,4]);ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.strokeRect(a[0]+.75,a[1]+.75,Math.max(0,w-1.5),Math.max(0,d-1.5));ctx.setLineDash([]);
-      if(w>48&&d>26){
-        labels.push({text:z.team||"No team yet",x:a[0]+6,y:a[1]+11,font:`700 12px ${C.display}`,color:C.ink,align:"left",maxW:w-12});
-        if(d>44)labels.push({text:arrLabel(z),x:a[0]+6,y:a[1]+26,font:`500 11px ${C.display}`,color:C.muted,align:"left",maxW:w-12});
-      }
-    });
-    drawModel(C,vis,labels);
-    // rooms
-    sp.rooms.forEach(r=>{
-      const q=rectOf(r);if(!vis(q.x0,q.z0,q.x1,q.z1))return;
-      const col=ROOM_COLOR[r.type]||C.muted,a=toS(q.x0,q.z0),w=r.w*s,d=r.d*s,solid=!r.door&&r.type!=="open";
-      if(r.type!=="open"){ctx.globalAlpha=solid?.22:.07;ctx.fillStyle=col;ctx.fillRect(a[0],a[1],w,d);ctx.globalAlpha=1}
-      ctx.beginPath();
-      if(r.type==="elevator"){ctx.moveTo(a[0],a[1]);ctx.lineTo(a[0]+w,a[1]+d);ctx.moveTo(a[0]+w,a[1]);ctx.lineTo(a[0],a[1]+d)}
-      if(r.type==="stairs"){const along=r.w>=r.d,n=Math.min(40,Math.floor((along?r.w:r.d)/.3));for(let k=1;k<n;k++){const f=k/n;if(along){ctx.moveTo(a[0]+w*f,a[1]);ctx.lineTo(a[0]+w*f,a[1]+d)}else{ctx.moveTo(a[0],a[1]+d*f);ctx.lineTo(a[0]+w,a[1]+d*f)}}}
-      ctx.strokeStyle=col;ctx.globalAlpha=.55;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1;
-      ctx.beginPath();segPath(roomOutline(r));
-      ctx.strokeStyle=col;ctx.lineWidth=clamp(.12*s,1.5,5);if(r.type==="open")ctx.setLineDash([5,4]);ctx.stroke();ctx.setLineDash([]);
-      if(r.type==="elevator"&&r.door){   // closed elevator doors: a thick 1 m bar in the middle of the door side
-        const m={n:[r.x,q.z0],s:[r.x,q.z1],e:[q.x1,r.z],w:[q.x0,r.z]}[r.door],ax=r.door==="n"||r.door==="s",c=toS(m[0],m[1]);
-        ctx.beginPath();ctx.moveTo(c[0]-(ax?.5*s:0),c[1]-(ax?0:.5*s));ctx.lineTo(c[0]+(ax?.5*s:0),c[1]+(ax?0:.5*s));ctx.lineWidth=clamp(.3*s,2.5,8);ctx.stroke();
-      }
-      if(w>30&&d>16){
-        labels.push({text:r.name||ROOM_NAME[r.type],x:a[0]+w/2,y:a[1]+d/2-(d>40?6:0),font:`700 12px ${C.display}`,color:C.ink,maxW:w-6});
-        if(d>40&&r.name)labels.push({text:(ROOM_NAME[r.type]||"").replace(/ \(.*\)$/,"")+(r.type==="office"?" · "+r.id:""),x:a[0]+w/2,y:a[1]+d/2+9,font:`500 10px ${C.mono}`,color:C.muted,maxW:w-6});
-      }
-    });
-    // walls and glass
-    ctx.lineCap="round";
-    if(sp.walls.length){ctx.beginPath();segPath(sp.walls);ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(2,.15*s);ctx.stroke()}
-    if(sp.glass.length){
-      ctx.beginPath();segPath(sp.glass);ctx.strokeStyle=C.glass;const lw=Math.max(2,.1*s);ctx.lineWidth=lw;ctx.stroke();
-      if(lw>=5){ctx.beginPath();segPath(sp.glass);ctx.strokeStyle=C.plate==="#fff"?"#fff":C.ground;ctx.lineWidth=lw*.35;ctx.stroke()}
-    }
-    ctx.lineCap="butt";
-    // explicit desks: outline + facing tick (the model draws their fill)
-    ctx.beginPath();
-    for(const d of sp.desks){if(!vis(d.x-1,d.z-1,d.x+1,d.z+1))continue;rotRect(d.x,d.z,DESK_W,DESK_D,d.a)}
-    ctx.strokeStyle=C.ink;ctx.lineWidth=1.5;ctx.stroke();
-    if(s>=10){
-      ctx.beginPath();
-      for(const d of sp.desks){if(!vis(d.x-1,d.z-1,d.x+1,d.z+1))continue;const c=toS(d.x,d.z),fx=-Math.sin(d.a),fz=-Math.cos(d.a),L=DESK_D*.45*s;
-        ctx.moveTo(c[0]+fx*L,c[1]+fz*L);ctx.lineTo(c[0]-fz*L*.45,c[1]+fx*L*.45);ctx.lineTo(c[0]+fz*L*.45,c[1]-fx*L*.45);ctx.closePath()}
-      ctx.fillStyle=C.ink;ctx.fill();
-    }
-    // exterior shell
-    ctx.beginPath();segPath(plateOutline(sp));ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(2.5,.3*s);ctx.lineCap="square";ctx.stroke();ctx.lineCap="butt";
-    if(sp.door){
-      const dr=sp.door,along=dr.side==="n"||dr.side==="s",L=along?sp.w:sp.d,gw=clamp(dr.w,.5,L),c=clamp(dr.at,-L/2+gw/2,L/2-gw/2);
-      const pt=along?[c,dr.side==="n"?-hd-1.2:hd+1.2]:[dr.side==="w"?-hw-1.2:hw+1.2,c],q=toS(pt[0],pt[1]);
-      labels.push({text:"Entrance",x:q[0],y:q[1],font:`700 11px ${C.display}`,color:C.exit});
-    }
-    drawLabels(C,labels);
-    drawOverlay(C);
-  }
-  function drawModel(C,vis,labels){
-    const m=S.model;if(!m)return;const s=S.view.s;
-    // partitions (cubicle / office walls generated by the layout)
-    const parts=arr(m.walls).filter(w=>w&&w.kind==="part"&&[w.x1,w.z1,w.x2,w.z2].every(isNum));
-    if(parts.length){ctx.beginPath();segPath(parts.map(w=>[w.x1,w.z1,w.x2,w.z2]));ctx.strokeStyle=C.muted;ctx.globalAlpha=.6;ctx.lineWidth=Math.max(1,.06*s);ctx.stroke();ctx.globalAlpha=1}
-    // furniture & equipment
-    const rects=new Path2D(),rounds=new Path2D(),plants=new Path2D();
-    for(const it of arr(m.items)){
-      if(!it||!isNum(it.x)||!isNum(it.z)||it.t==="elevdoor")continue;
-      const w=Math.max(.1,num(it.w,.5)),d=Math.max(.1,num(it.d,w)),r=Math.max(w,d);
-      if(!vis(it.x-r,it.z-r,it.x+r,it.z+r))continue;
-      const c=toS(it.x,it.z);
-      if(it.t==="plant"){plants.moveTo(c[0]+w/2*s,c[1]);plants.arc(c[0],c[1],Math.max(1.5,w/2*s),0,2*PI)}
-      else if(it.t==="table"){rounds.moveTo(c[0]+w/2*s,c[1]);rounds.arc(c[0],c[1],Math.max(1.5,w/2*s),0,2*PI)}
-      else{
-        const a=num(it.a,0),cc=Math.cos(a),nn=Math.sin(a),hw=w*s/2,hd=d*s/2,Q=(lx,lz)=>[c[0]+lx*cc+lz*nn,c[1]-lx*nn+lz*cc],k=[Q(-hw,-hd),Q(hw,-hd),Q(hw,hd),Q(-hw,hd)];
-        rects.moveTo(k[0][0],k[0][1]);for(let j=1;j<4;j++)rects.lineTo(k[j][0],k[j][1]);rects.closePath();
-      }
-    }
-    ctx.fillStyle=C.muted;ctx.globalAlpha=.16;ctx.fill(rects);ctx.fill(rounds);ctx.globalAlpha=.55;ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.stroke(rects);ctx.stroke(rounds);
-    ctx.globalAlpha=.75;ctx.fillStyle=C.plant;ctx.fill(plants);ctx.globalAlpha=1;
-    // chairs
-    if(s>=8){
-      const ch=new Path2D();
-      for(const c of arr(m.chairs)){if(!c||!isNum(c.x)||!isNum(c.z)||!vis(c.x-.3,c.z-.3,c.x+.3,c.z+.3))continue;const p=toS(c.x,c.z);ch.moveTo(p[0]+.22*s,p[1]);ch.arc(p[0],p[1],.22*s,0,2*PI)}
-      ctx.fillStyle=C.muted;ctx.globalAlpha=.35;ctx.fill(ch);ctx.globalAlpha=1;
-    }
-    // desks: occupied ones filled with the team color (darker), open ones hollow
-    const people=arr(m.people);
-    for(const d of arr(m.desks)){
-      if(!d||!isNum(d.x)||!isNum(d.z))continue;
-      const w=Math.max(.2,num(d.w,DESK_W)),dd=Math.max(.2,num(d.dd,DESK_D)),r=Math.max(w,dd);
-      if(!vis(d.x-r,d.z-r,d.x+r,d.z+r))continue;
-      const occ=isNum(d.person)&&d.person>=0,per=occ?people[d.person]:null;
-      ctx.beginPath();rotRect(d.x,d.z,w,dd,num(d.a,0));
-      if(occ){ctx.fillStyle=tcol(d.team||(per&&per.team));ctx.globalAlpha=.85;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=C.ink;ctx.globalAlpha=.45;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1}
-      else{ctx.fillStyle=C.plate;ctx.fill();ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.stroke()}
-      if(s>=30&&per&&per.name){const p=toS(d.x,d.z);labels.push({text:shortName(per.name,s>=70),x:p[0],y:p[1],font:`600 10px ${C.display}`,color:C.ink,maxW:Math.max(w,dd)*s-4})}
-    }
-    // elevator pads, exit pad, coffee pickup, ramps
-    for(const e of arr(m.elevators)){const p=e&&e.pad;if(!p||!isNum(p.x)||!isNum(p.z))continue;const c=toS(p.x,p.z);ctx.beginPath();ctx.arc(c[0],c[1],num(p.r,1)*s,0,2*PI);ctx.setLineDash([4,3]);ctx.strokeStyle=C.ink;ctx.globalAlpha=.6;ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1}
-    if(m.exit&&isNum(m.exit.x)&&isNum(m.exit.z)){const c=toS(m.exit.x,m.exit.z);ctx.beginPath();ctx.arc(c[0],c[1],num(m.exit.r,1.2)*s,0,2*PI);ctx.fillStyle=C.exit;ctx.globalAlpha=.2;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=C.exit;ctx.lineWidth=1.5;ctx.stroke()}
-    const pk=m.kitchen&&m.kitchen.pickup;
-    if(pk&&isNum(pk.x)&&isNum(pk.z)){const c=toS(pk.x,pk.z);ctx.beginPath();ctx.arc(c[0],c[1],num(pk.r,.9)*s,0,2*PI);ctx.strokeStyle="#A0522D";ctx.setLineDash([3,3]);ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([])}
-    for(const r of arr(m.ramps)){if(!r||!isNum(r.x)||!isNum(r.z))continue;const L=num(r.len,1.4),Wd=num(r.w,1.2);ctx.beginPath();rotRect(r.x,r.z,r.ax==="z"?Wd:L,r.ax==="z"?L:Wd,0);ctx.fillStyle=C.ramp;ctx.globalAlpha=.7;ctx.fill();ctx.globalAlpha=1}
+    ctx.setTransform(S.dpr,0,0,S.dpr,0,0);
+    const C=colors();P.paint(C);drawOverlay(C);
   }
   function handlePx(){return COARSE?12:9}
   function drawOverlay(C){
@@ -2201,5 +2234,5 @@ function makeEditor(opts){
   return inst;
 }
 
-return{open,isOpen,_t:T};
+return{open,isOpen,painter:makePainter,_t:T};
 })();

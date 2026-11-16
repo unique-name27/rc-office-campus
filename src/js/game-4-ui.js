@@ -25,6 +25,7 @@ addEventListener("keydown",e=>{
   if(edOpen)return;
   audio();
   if(!$("setup").hidden){if(e.key==="Escape"&&!$("dlg")){closeSetup()}return}
+  if(mapOpen){mapKey(e);return} // the directions map has its own keys
   if(e.key==="/"&&!typing()){e.preventDefault();openFind();return}
   if(e.key==="Escape"){if(typing()){document.activeElement.blur();return}if(!$("mePop").hidden){closeMe();return}if($("panel").classList.contains("open")){closeFind();return}if(!$("result").hidden){closeResult();return}if(elevAt){elevDismissed=elevAt.id;hideElev();return}if(mode!=="overview"&&!fly&&!trans){setOpts(!optsOpen);return}}
   if(typing())return;
@@ -37,6 +38,7 @@ addEventListener("keydown",e=>{
   if(/^Digit[0-9]$/.test(e.code)){const n=+e.code.slice(5);if(elevAt){const b=bldgOfKey(WKEY);if(b&&n>=1&&n<=b.floors)ride(n)}return}
   switch(e.code){
     case"KeyO":overviewKey();break;
+    case"KeyG":e.preventDefault();openMap({});break; // (no "g" typed into the map's search)
     case"KeyC":if(fly||trans)break;if(mode==="overview")flyTo(WKIND==="floor"?"walk":"drive",2.2);else flyTo(mode==="walk"?"drive":"walk",1.1);break;
     case"KeyV":if(mode==="drive")cycleCam();break;
     case"KeyM":setMuted(!muted);toast(muted?"Sound off":"Sound on");break;
@@ -181,7 +183,8 @@ $("avChips").addEventListener("keydown",e=>{if(!/Arrow(Left|Right|Up|Down)/.test
 {const pj=$("pJump"),off=()=>{tc.jump=false;pj.dataset.on="0"};
   pj.addEventListener("pointerdown",e=>{e.preventDefault();audio();if(mode!=="drive")return;me.jumpReq=true;tc.jump=true;pj.dataset.on="1";try{pj.setPointerCapture(e.pointerId)}catch(_){}});
   pj.addEventListener("pointerup",off);pj.addEventListener("pointercancel",off);pj.addEventListener("lostpointercapture",off);pj.addEventListener("contextmenu",e=>e.preventDefault())}
-$("go").onclick=()=>{if(mode==="overview"){if(!fly&&!trans){if(camMode==="top")setCam("chase");flyTo("drive",2.4)}}else setOpts(false)};
+// Let's go in the overview: a route not started yet (planned on the map or here) starts at its start; one you were driving, where you are
+$("go").onclick=()=>{if(mode==="overview"){if(!fly&&!trans){if(route&&route.plan&&route.pending&&route.from&&route.from.w&&(route.from.w!==WKEY||Math.hypot(route.from.x-me.x,route.from.z-me.z)>3)){mapGo("drive");return}if(camMode==="top")setCam("chase");flyTo("drive",2.4)}}else setOpts(false)};
 $("bOver").onclick=()=>{if(!fly&&!trans)flyTo("overview")};
 $("bUp").onclick=()=>{if(!fly&&!trans)goCampus()};
 $("bSwap").onclick=()=>{if(!fly&&!trans)flyTo(mode==="walk"?"drive":"walk",1.1)};
@@ -229,6 +232,7 @@ function renderStart(){
   else{const sp=DATA.floors[WKEY];$("planT").hidden=!(sp&&sp.plan&&sp.plan.asset);$("planT").textContent=planOn?"Hide floor plan":"Show floor plan"}
   $("go").textContent=mode==="overview"?"Let's go":mode==="walk"?"Keep walking":"Keep driving";
   renderLegend();
+  if(mapOpen){mapRenderChrome();mapEditLink()} // who may edit is known once the page's capabilities arrive
 }
 
 /* ---------- where to: type a person, team, room or floor and get taken there; or a surprise ---------- */
@@ -344,7 +348,7 @@ function pMeUI(it){const cs=deskClaimState(it);$("pMe").hidden=!cs||cs==="taken"
 $("pMe").onclick=()=>{const it=picked;if(!it)return;const claim=deskClaimState(it)!=="mine";if(innerWidth<=760)closeFind();openMe(it,claim)};
 $("pRoute").onclick=()=>{const it=picked;if(!it)return;
   if(mode==="walk"&&it.w===WKEY){setTarget(it);tour={t:0,dur:Math.min(3.2,1+Math.hypot(it.x-walker.x,it.z-walker.z)/18),from:{x:walker.x,z:walker.z,yaw:walker.yaw,pitch:walker.pitch},to:{x:it.x,z:it.z,yaw:walker.yaw+angDiff(walker.yaw,it.a||0),pitch:-.32}};if(innerWidth<=760)closeFind();return}
-  if(routeTo(it)){if(mode==="overview"){toast("Route ready. Press Let's go to drive it.")}if(innerWidth<=760||mode!=="overview")closeFind()}};
+  if(routeTo(it)){if(mode==="overview"){ovFrameRoute();toast("Route ready. Press Let's go to drive it, or G for the steps on the map.")}if(innerWidth<=760||mode!=="overview")closeFind()}};
 $("pRace").onclick=()=>{const it=picked;if(!it)return;closeFind();startRace(it)};
 $("pView").onclick=()=>{const it=picked;if(!it)return;closeFind();if(it.w!==WKEY)goFloor(it.w,it).then(()=>{if(mode!=="overview")flyTo("overview")});else{if(mode!=="overview")flyTo("overview");setTarget(it);routeVisuals(true);ov.tx=it.x*.5;ov.tz=it.z*.5}};
 $("rand").onclick=()=>{const ppl=buildIndex().filter(x=>x.kind==="desk");if(!ppl.length)return;const local=ppl.filter(x=>x.w===WKEY),pool_=local.length&&Math.random()<.6?local:ppl;showPick(pool_[Math.floor(Math.random()*pool_.length)])};
@@ -366,6 +370,7 @@ function findMyDesk(){
     if(myDesk)break;
   }
   $("myDeskB").hidden=!myDesk;$("myDesk").hidden=!myDesk;$("myLook").hidden=!myDesk;
+  mapDeskChanged();
 }
 const isMyDesk=di=>!!(myDesk&&myDesk.w===WKEY&&myDesk.di===di);
 $("myDeskB").onclick=$("myDesk").onclick=()=>{if(!myDesk)return;showPick(myDesk);openFind(true);if(mode!=="overview"||myDesk.w===WKEY){routeTo(myDesk)}};
@@ -487,7 +492,12 @@ function hudFrame(){
   else if(race){const g=race.gates[race.gi]||race.gates[race.gates.length-1];kind="race";tx=g.x;tz=g.z;clock=race.t;txt=race.phase==="count"?"Get ready":`Gate ${race.gi+1}/${race.gates.length} · <em></em>`;em=race.dest.name;dist=Math.hypot(tx-p.x,tz-p.z)}
   else if(route){const leg=curLeg();closable=true;
     if(leg&&route.tr){kind="route";const a=route.tr.ahead||leg.pts[leg.pts.length-1];tx=a[0];tz=a[1];dist=route.tr.remain;
-      if(leg.end.kind==="dest"){txt=route.arrived?"Arrived at <em></em>":"To <em></em>";em=route.to.name}else{txt="<em></em>";em=leg.end.label||"Keep going"}}
+      if(leg.end.kind==="dest"){txt=route.arrived?"Arrived at <em></em>":"To <em></em>";em=route.to.name}else{txt="<em></em>";em=leg.end.label||"Keep going"}
+      // the next step of the directions (the same words as on the map) and how far it is; a screen reader hears each new one
+      // (the arrival line waits until you are close: far off, the bar keeps "To <name>" and its distance)
+      const st0=!route.arrived&&route.guide&&GUIDE.next(route.guide,route.li,route.tr.along),st=st0&&!(st0.k==="arrive"&&st0.li===route.li&&st0.s-route.tr.along>12)?st0:null;
+      if(st&&st.short){txt="<em></em>";em=st.short;if(st.li===route.li&&isFinite(st.s))dist=st.s-route.tr.along>.5?st.s-route.tr.along:null; // (a start step is right here: no distance)
+        if(st.n!==route.said){route.said=st.n;$("dirLive").textContent=st.text}}}
     else{kind="route";tx=route.to.x;tz=route.to.z;dist=null;txt="Finding a route to <em></em>";em=route.to.name}}
   else if(target&&target.w===WKEY){kind="pin";closable=true;tx=target.x;tz=target.z;dist=Math.hypot(tx-p.x,tz-p.z);txt="Pinned: <em></em>";em=target.name}
   else if(target){kind="pin";closable=true;tx=p.x;tz=p.z-1;dist=null;txt="<em></em> is on "+esc(floorShort(target.w)).replace(/[<>&]/g,"")+" · open Find for a route";em=target.name}
@@ -502,10 +512,10 @@ function hudFrame(){
 }
 function setHelp(){
   const h=$("help");
-  if(mode==="drive")h.innerHTML=me.kind==="car"?"<kbd>W A S D</kbd> drive · <kbd>Space</kbd> drift (hold through a turn: turbo) · <kbd>J</kbd> jump · <kbd>Shift</kbd> boost · <kbd>H</kbd> horn · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look"
-    :me.kind==="dog"?"<kbd>W A S D</kbd> run · <kbd>Space</kbd> jump · <kbd>Shift</kbd> sprint · <kbd>H</kbd> big woof (pushes chairs) · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look"
-    :"<kbd>W A S D</kbd> run · <kbd>Space</kbd> jump, again or hold to double jump · <kbd>Shift</kbd> sprint · <kbd>H</kbd> meow · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look";
-  else if(mode==="walk")h.innerHTML="<kbd>Click</kbd> to look around · <kbd>W A S D</kbd> walk · <kbd>Shift</kbd> run · <kbd>/</kbd> find · <kbd>L</kbd> my look · <kbd>Esc</kbd> free mouse";
+  if(mode==="drive")h.innerHTML=me.kind==="car"?"<kbd>W A S D</kbd> drive · <kbd>Space</kbd> drift (hold through a turn: turbo) · <kbd>J</kbd> jump · <kbd>Shift</kbd> boost · <kbd>H</kbd> horn · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look · <kbd>G</kbd> map"
+    :me.kind==="dog"?"<kbd>W A S D</kbd> run · <kbd>Space</kbd> jump · <kbd>Shift</kbd> sprint · <kbd>H</kbd> big woof (pushes chairs) · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look · <kbd>G</kbd> map"
+    :"<kbd>W A S D</kbd> run · <kbd>Space</kbd> jump, again or hold to double jump · <kbd>Shift</kbd> sprint · <kbd>H</kbd> meow · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look · <kbd>G</kbd> map";
+  else if(mode==="walk")h.innerHTML="<kbd>Click</kbd> to look around · <kbd>W A S D</kbd> walk · <kbd>Shift</kbd> run · <kbd>/</kbd> find · <kbd>L</kbd> my look · <kbd>G</kbd> map · <kbd>Esc</kbd> free mouse";
   else h.innerHTML="";
 }
 
@@ -717,14 +727,14 @@ function applyChange(ch){
   if(bootLate&&seen.c){bootLate=false;refreshWorld(true);if(route)routeTo(route.to,true);return} // the page's campus arrived after the 4 s fallback
   const here=WKEY==="campus"?ch.campus:(ch.all||ch.changed.has(WKEY)||!floorKeys().includes(WKEY));
   if(here){refreshWorld();return}
-  peopleIdx=null;recomputeLooks();findMyDesk();if(route)routeTo(route.to,true);updateBrand();renderStart();if(!$("setup").hidden)renderSetup();
+  peopleIdx=null;recomputeLooks();findMyDesk();if(route)routeTo(route.to,true);updateBrand();renderStart();if(!$("setup").hidden)renderSetup();mapRefresh();
 }
 function refreshWorld(boot){
   const keys=floorKeys();
   if(boot){ // the page's own seating just replaced the sample floor the game opened on: open the saved floor (if it exists) afresh
     const k=bootKey&&(bootKey==="campus"||keys.includes(bootKey))?bootKey:WKEY==="campus"||keys.includes(WKEY)?WKEY:(keys[0]||"campus");
     enterWorld(k);if(mode==="drive")introDrive();else poseFor(mode,camPos,camLook);
-    peopleIdx=null;recomputeLooks();findMyDesk();renderStart();if(!$("setup").hidden)renderSetup();return;
+    peopleIdx=null;recomputeLooks();findMyDesk();renderStart();if(!$("setup").hidden)renderSetup();mapRefresh();return;
   }
   // keep the viewer where they are (and moving) if their floor still exists
   const key=WKEY==="campus"||keys.includes(WKEY)?WKEY:"campus";
@@ -732,7 +742,7 @@ function refreshWorld(boot){
   enterWorld(key,mode==="overview"?null:p);
   if(m!=="overview"&&mode===m){if(m==="walk"){walker.x=p.x;walker.z=p.z}else{spawnNear(p.x,p.z,p.a);if(Math.hypot(me.x-p.x,me.z-p.z)<.3)Object.assign(me,vel)}}
   if(hadRun)toast("This floor was just updated, so the coffee run stopped.");else if(m!=="overview")toast("This floor was just updated.");
-  if(route)routeTo(route.to,true);peopleIdx=null;recomputeLooks();findMyDesk();renderStart();if(!$("setup").hidden)renderSetup();
+  if(route)routeTo(route.to,true);peopleIdx=null;recomputeLooks();findMyDesk();renderStart();if(!$("setup").hidden)renderSetup();mapRefresh();
 }
 // fresh = the listener has delivered a snapshot confirmed by the store (not a cached copy). Setup writes wait for all three.
 const fresh={c:false,f:false,r:false};
@@ -756,7 +766,7 @@ let dataSettled=false,bootLate=false; // bootLate: the 4 s fallback ran before t
 let coverTok=0;
 function showLoading(){coverTok++;const fd=$("fade"),ft=$("fadeT");ft.textContent="Loading the campus…";fd.dataset.on="1"}
 const introAtLift=()=>{if(mode==="drive")introDrive()}; // the swoop onto your car, seen (it may have run behind the cover already)
-function hideLoading(then){const tok=++coverTok;Promise.race([BAKE.ready(),sleep(2500)]).then(()=>sleep(160)).then(()=>{if(tok!==coverTok||trans||$("fade").dataset.on!=="1")return;BAKE.reveal();$("fade").dataset.on="0";if(then)then()})} // (a floor change mid-wait lifts its own fade: nothing left to lift or swoop)
+function hideLoading(then){const tok=++coverTok;Promise.race([BAKE.ready(),sleep(2500)]).then(()=>sleep(160)).then(()=>{if(tok!==coverTok||trans||$("fade").dataset.on!=="1")return;if(!mapOpen)BAKE.reveal();$("fade").dataset.on="0";if(then)then()})} // (over the map, 3D isn't seen yet: closeMap reveals) // (a floor change mid-wait lifts its own fade: nothing left to lift or swoop)
 
 /* ---------- auto floor plans for imported people (keeps the floor's rooms, re-divides team areas by headcount) ---------- */
 function autoFloor(base,roster,teams){
@@ -794,7 +804,7 @@ const FIELDS=[["name","Full name"],["first","First name"],["last","Last name"],[
 function el(tag,props,kids){const e=document.createElement(tag);if(props)for(const k in props){if(props[k]==null||props[k]===false)continue;if(k==="text")e.textContent=props[k];else if(k==="cls")e.className=props[k];else if(k.startsWith("on"))e[k]=props[k];else e.setAttribute(k,props[k])}(kids||[]).forEach(c=>c&&e.appendChild(typeof c==="string"?document.createTextNode(c):c));return e}
 // unsaved edits in the Teams and Names sections survive re-renders (snapshots, imports, other saves)
 const setupDraft={teams:{},names:{},campus:null};let setupOpener=null;
-const INERT_IDS=["stage","bar","start","side","panel","mePop","mapwrap","status","speedo","look","help","elev","touch","result","funHud"];
+const INERT_IDS=["stage","bar","start","side","panel","mePop","mapwrap","status","speedo","look","help","elev","touch","result","funHud","mapScr"];
 function setInert(on){INERT_IDS.forEach(id=>{const e=$(id);if(e){if(on)e.setAttribute("inert","");else e.removeAttribute("inert")}})}
 function openSetup(){setupOpener=document.activeElement;$("setup").hidden=false;setInert(true);renderSetup();const h=$("setupBox")&&$("setupBox").querySelector("h2");h&&h.focus()}
 function closeSetup(){$("setup").hidden=true;imp=null;setupDraft.teams={};setupDraft.names={};setupDraft.campus=null;setInert(false);if(setupOpener&&setupOpener.focus&&document.contains(setupOpener))setupOpener.focus();setupOpener=null}
@@ -994,7 +1004,7 @@ function openEditor(key,o){
         const pk=CAMPUS.parseKey(key),bb=bldg(pk.b);
         if(pk.f===1&&bb&&(Math.abs(bb.w-s.w)>.01||Math.abs(bb.d-s.d)>.01)){try{await saveCampus({buildings:DATA.campus.buildings.map(b=>b.id===bb.id?Object.assign({},b,{w:clamp(s.w,12,300),d:clamp(s.d,12,300)}):b)},true)}catch(_){}}
         toast(floorName(key)+" saved");if(o.onSaved)await o.onSaved()},
-      onClose:()=>{edOpen=false;stopKeys();if(canSetup&&!o.suggest){openSetup()}}
+      onClose:()=>{edOpen=false;stopKeys();if(canSetup&&!o.suggest&&!(o.fromMap&&mapOpen)){openSetup()}else if(mapOpen){mapInval();const f=$("mEdit");if(f&&!f.hidden)f.focus()}}
     });
   }catch(e){console.error(e);edOpen=false;toast("The floor editor couldn't open.")}
 }
@@ -1269,7 +1279,7 @@ function walkFrame(dt){
 function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(.05,(now-last)/1000);last=now;if(!(dt>0)||!WM)return;
-  if(edOpen){if(presT>1){presT=0;sendPresence()}presT+=dt;return} // the editor covers the screen: skip simulation and rendering
+  if(edOpen||mapOpen){if(presT>1){presT=0;sendPresence()}presT+=dt;return} // the editor or the directions map covers the screen: skip simulation and rendering
   T+=dt;
   const ctl=mode==="drive"&&!fly&&!trans&&!((run&&run.phase==="count")||(race&&race.phase==="count"))&&$("result").hidden?readDrive():IDLE;
   const bctl=BOTPATH.length?botCtl(bot,dt):IDLE,n=Math.max(1,Math.ceil(dt/(1/120)));
@@ -1328,7 +1338,10 @@ HD.restyle(); // sizes the canvas for the quality level (and sets up Studio's po
 const bootKey=store.get("rc-world");
 {const ks=floorKeys();enterWorld(bootKey&&(bootKey==="campus"||ks.includes(bootKey))?bootKey:(ks[0]||"campus"))}
 setAvatar(me.kind);setMuted(muted);setOpts(true);updateRunBtn();
-introDrive();
+// the page opens on the directions map (the floor plan, Where to?, the way there step by step). "Open in 3D next time" (or a
+// #3d link, which the bake tools use) opens in the driver's seat as before; G or the 3D button switches either way.
+if(/(^|[#&,])3d(?![a-z0-9])/i.test(location.hash)||store.get("rc-start")==="3d")introDrive();
+else{setMode("overview");poseFor("overview",camPos,camLook);camera.fov=fovFor("overview");camera.updateProjectionMatrix();openMap({home:true})}
 // remember the floor, but never the sample floor shown while the page's own data is still loading
 const saveWorld=()=>{if(dataSettled&&!bootLate)store.set("rc-world",WKEY)};
 addEventListener("pagehide",saveWorld);

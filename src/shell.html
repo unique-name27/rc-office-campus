@@ -267,6 +267,80 @@ body.touch #help{display:none}
   body.touch #toast{top:calc(240px + env(safe-area-inset-top,0px))}
 }
 @media (max-height:520px){body.touch #status{top:calc(128px + env(safe-area-inset-top,0px))}body.touch #elev{bottom:calc(14px + env(safe-area-inset-bottom,0px))}}
+/* directions map: the page opens on the floor plan (the editor's look) with "Where to?", the route drawn on it and the way
+   there step by step. 3D (drive / walk / overview) is one tap away; G or the Map button brings the map back. */
+#mapScr{position:fixed;inset:0;z-index:11;background:var(--ground);color:var(--ink);display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"top top" "side stage"}
+body[data-map="1"] :is(#stage,#bar,#start,#side,#panel,#mePop,#mapwrap,#status,#speedo,#look,#help,#elev,#touch,#result,#tip,#cross,#count,#scan,#vig){visibility:hidden}
+body[data-map="1"] #toast{z-index:12}
+.mtop{grid-area:top;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
+.mbrand{line-height:1.15;min-width:0;flex:1}
+.mbrand b{display:block;font-size:15px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mbrand span{font:500 10px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+.mseg{display:flex;gap:4px;flex:none}
+#mapSide{grid-area:side;display:flex;flex-direction:column;gap:10px;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));overflow:auto;border-right:1px solid var(--line);min-height:0;box-sizing:border-box;overscroll-behavior:contain}
+#mq{width:100%;box-sizing:border-box;font:600 15px var(--display);padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--btn);color:var(--ink)}
+#mq:focus{outline:2px solid var(--accent);outline-offset:1px}
+#mres{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto}#mres:empty{display:none}
+#mres li button{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;flex-direction:column;gap:1px;padding:7px 8px;border-radius:6px;font-size:13px}
+#mres li button:hover,#mres li button[aria-selected="true"]{background:var(--chip)}#mres li button[aria-selected="true"]{box-shadow:inset 3px 0 0 var(--accent)}
+#mresMsg{margin:6px 2px 0;font-size:13px}
+#mres li button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#mres .rn{font-weight:700;display:flex;gap:6px;align-items:center}#mres .rm{font-family:var(--mono);font-size:11px;color:var(--muted)}
+#mres .kd{font:500 10px var(--mono);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.mfrom{display:flex;align-items:center;gap:8px}
+.mfrom label{font:500 11px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;flex:none}
+.mfrom select{flex:1;min-width:0;font:600 13px var(--display);padding:7px 8px;border-radius:8px;border:1px solid var(--line);background:var(--btn);color:var(--ink);min-height:36px}
+.mfrom select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#mRoute{display:flex;flex-direction:column;gap:10px}
+.mto{font-weight:800;font-size:18px;line-height:1.2;letter-spacing:-.01em;overflow-wrap:anywhere}
+.mmeta{font:500 12px var(--mono);color:var(--muted);margin-top:3px;line-height:1.45}
+.mact{flex-wrap:wrap}.mact .primary{flex:1 1 120px;min-height:42px}.mact .tb{min-height:42px}
+#mSteps h3{margin:8px 0 4px;font:500 11px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;display:flex;justify-content:space-between;gap:8px}
+#mSteps ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+#mSteps li button{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:grid;grid-template-columns:24px 20px minmax(0,1fr);gap:8px;align-items:start;padding:7px 8px;border-radius:8px;font-size:14px;line-height:1.38}
+#mSteps li button:hover,#mSteps li button[aria-current="step"]{background:var(--chip)}
+#mSteps li button[aria-current="step"]{box-shadow:inset 3px 0 0 var(--accent)}
+#mSteps li button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#mSteps .sn{width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent);font:700 11px var(--display);display:flex;align-items:center;justify-content:center}
+#mSteps .sa{display:block;width:20px;height:22px;color:var(--ink)}#mSteps .sa svg{display:block;width:20px;height:22px}
+#mSteps .st small{display:block;font:500 11px var(--mono);color:var(--muted);margin-top:1px}
+#mBanner{font-size:12px;line-height:1.4;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 8px}
+.mfoot{margin-top:auto;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;font-size:12px}
+.mchk{display:flex;gap:6px;align-items:center;cursor:pointer;color:var(--muted)}.mchk input{accent-color:var(--accent);margin:0;width:16px;height:16px}
+#mapStage{grid-area:stage;position:relative;min-width:0;min-height:0;overflow:hidden}
+#mapCv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;cursor:grab}
+#mapCv:active{cursor:grabbing}
+#mapCv:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+#mapTabs{position:absolute;top:10px;left:10px;max-width:calc(100% - 20px);display:flex;gap:4px;padding:5px;overflow-x:auto;scrollbar-width:none;box-sizing:border-box;align-items:center}
+#mapTabs::-webkit-scrollbar{display:none}#mapTabs:empty{display:none}
+#mapTabs .tb[aria-selected="true"],#mapTabs .tb[aria-current="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+#mapTabs .tb small{font:500 10px var(--mono);color:var(--muted)}
+#mapTabs .sep{width:1px;align-self:stretch;background:var(--line);margin:2px 2px;flex:none}
+.mzoom{position:absolute;right:max(10px,env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:4px;padding:5px}
+.mzoom .tb{min-width:34px;justify-content:center}
+#mPop{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);width:min(340px,calc(100% - 24px));padding:12px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:var(--glass2)}
+#mPop .n{font-weight:800;font-size:15px}#mPop .m{font:400 12px var(--mono);color:var(--muted)}
+.mgrip{display:none;flex:none;align-self:stretch;justify-content:center;align-items:center;height:26px;margin:-4px 0 -2px;border:0;background:transparent;cursor:pointer;padding:0}
+.mgrip span[aria-hidden]{display:block;width:44px;height:5px;border-radius:3px;background:var(--line)}
+.mgrip:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:6px}
+#mapwrap{cursor:pointer}#mapwrap:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:760px){
+  #mapScr{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"top" "stage" "side"}
+  #mq,.mfrom select,#wq{font-size:16px} /* (iPhone Safari zooms into smaller text fields) */
+  #mapSide{border-right:0;border-top:1px solid var(--line);max-height:46vh;max-height:46dvh;padding:6px max(14px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));gap:8px}
+  #mapSide[data-sheet="peek"]{max-height:172px}
+  #mapSide[data-sheet="full"]{max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px)}
+  .mgrip{display:flex}
+  .mbrand span{display:none}
+  .mzoom{bottom:8px;right:max(8px,env(safe-area-inset-right,0px))}
+  #mPop{bottom:54px}
+  .mfoot{margin-top:4px}
+}
+@media (max-width:760px) and (max-height:520px){
+  #mapScr{grid-template-columns:minmax(250px,300px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"top top" "side stage"}
+  #mapSide,#mapSide[data-sheet]{max-height:none;border-top:0;border-right:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+  .mgrip{display:none}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -285,6 +359,7 @@ body.touch #help{display:none}
     <button class="tb no-o no-w" id="bCam" type="button">Chase cam <kbd>V</kbd></button>
     <button class="tb no-o" id="bSwap" type="button">Walk <kbd>C</kbd></button>
     <button class="tb no-o no-w no-c" id="bRun" type="button">Coffee run <kbd>Enter</kbd></button>
+    <button class="tb" id="bMap" type="button" title="The floor map with step-by-step directions (G)">Map <kbd>G</kbd></button>
     <button class="tb" id="bFind" type="button" aria-expanded="false">Find <kbd>/</kbd></button>
     <button class="tb" id="bSound" type="button" aria-pressed="true">Sound <kbd>M</kbd></button>
     <button class="tb no-d no-w" id="bSetup" type="button" hidden>Set up</button>
@@ -350,7 +425,7 @@ body.touch #help{display:none}
   <div class="row"><button class="lnk" id="meUnclaim" type="button" hidden>This isn't my desk</button></div>
 </section>
 
-<div id="mapwrap" class="glass hud no-o"><canvas id="map" width="440" height="280" aria-label="Top view of where you are"></canvas><div class="cap"><span id="mapCap">Top view</span><span id="coords">—</span></div></div>
+<div id="mapwrap" class="glass hud no-o" role="button" tabindex="0" aria-label="Open the directions map (G)" title="Open the directions map (G)"><canvas id="map" width="440" height="280" aria-hidden="true"></canvas><div class="cap"><span id="mapCap">Top view</span><span id="coords">—</span></div></div>
 <div id="status" class="glass hud no-o" hidden></div>
 <div id="speedo" class="glass hud no-o no-w"><div><span class="v" id="spd">0</span><span class="u">km/h</span></div><div class="meter" aria-hidden="true"><i id="boostBar"></i></div><div class="meter sk" aria-hidden="true"><i id="skillBar"></i></div><div class="tags"><span id="tBoostTag">Boost</span><span id="tDriftTag">Drift</span><span id="tAirTag">Air</span><span id="tSkillTag">Turbo</span></div></div>
 <div id="look" class="glass hud no-o" hidden><div class="n" id="lookName"></div><div class="m" id="lookMeta"></div></div>
@@ -383,6 +458,42 @@ body.touch #help{display:none}
   <ol class="list" id="resBoard"></ol>
   <div class="row"><button class="primary" id="again" type="button">Run it again</button><button class="tb" id="resClose" type="button">Keep driving</button></div>
 </section>
+<section id="mapScr" hidden aria-labelledby="mapH">
+  <header class="mtop">
+    <div class="mbrand"><b id="mapBrand">San Jose campus</b><span>Directions</span></div>
+    <h1 id="mapH" class="vh" tabindex="-1">Directions map</h1>
+    <div class="mseg" role="group" aria-label="View">
+      <button class="tb" id="mMapB" type="button" aria-pressed="true">Map</button>
+      <button class="tb" id="m3dB" type="button" aria-pressed="false" title="The 3D campus: drive, walk and look around (G)">3D <kbd>G</kbd></button>
+    </div>
+  </header>
+  <aside id="mapSide" data-sheet="half" aria-label="Directions">
+    <button class="mgrip" id="mGrip" type="button" aria-controls="mapSide"><span aria-hidden="true"></span><span class="vh" id="mGripT">Show more of the directions</span></button>
+    <div class="lbl"><label for="mq">Where to?</label><kbd>/</kbd></div>
+    <div class="where">
+      <input id="mq" type="search" placeholder="A name, team, room or floor…" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="mres">
+      <ul id="mres" role="listbox" aria-label="Places"></ul>
+      <p class="note" id="mresMsg" hidden></p>
+    </div>
+    <div class="mfrom"><label for="mFrom">From</label><select id="mFrom"></select><button class="tb surprise" id="mSurp" type="button"><span aria-hidden="true">🎲</span> Surprise me</button></div>
+    <div id="mRoute" hidden>
+      <div><div class="mto" id="mTo"></div><div class="mmeta" id="mSum"></div></div>
+      <div class="row mact"><button class="primary" id="mDrive" type="button">Drive it</button><button class="tb" id="mWalk" type="button">Walk it</button><button class="tb" id="mSee" type="button">See it in 3D</button><button class="tb" id="mClr" type="button" aria-label="Clear the route" title="Clear the route (X)">×</button></div>
+      <div id="mSteps"></div>
+    </div>
+    <p class="note" id="mHint">Search for a person, team or room, or tap one on the map, for the way there step by step.</p>
+    <div id="mBanner" hidden></div>
+    <div class="mfoot"><button class="lnk" id="mEdit" type="button" hidden>Edit this floor</button><button class="lnk" id="mSetup" type="button" hidden>Set up the campus</button><label class="mchk"><input type="checkbox" id="m3dNext"> Open in 3D next time</label><button class="lnk" id="mPlay" type="button">Drive around in 3D</button></div>
+  </aside>
+  <div id="mapStage">
+    <canvas id="mapCv" tabindex="0" role="img" aria-label="Floor map"></canvas>
+    <div id="mapTabs" class="glass"></div>
+    <div class="mzoom glass" role="group" aria-label="Zoom"><button class="tb" id="mZo" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button><button class="tb" id="mFit" type="button" title="Fit (0)">Fit</button><button class="tb" id="mZi" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button></div>
+    <div id="mPop" class="glass" hidden role="group" aria-labelledby="mPopN"><div><div class="n" id="mPopN"></div><div class="m" id="mPopM"></div></div><div class="row"><button class="primary" id="mPopGo" type="button">Directions</button><button class="tb" id="mPopX" type="button">Close</button></div></div>
+    <div id="mapSr" class="vh" aria-live="polite"></div>
+  </div>
+</section>
+<div id="dirLive" class="vh" role="status" aria-live="polite"></div>
 <div id="fade" data-on="1" aria-hidden="true"><div id="fadeT">Loading the campus…</div></div>
 <div id="setup" hidden></div>
 <div id="fatal" hidden><p></p></div>

@@ -1,6 +1,6 @@
 # RC Office Campus
 
-Drive a tiny remote-control car (or run around as a dog or a cat) on a two-building, eight-floor office campus in San Jose. Look up a coworker or a conference room and follow the arrows there, or race the route against the clock.
+Find anyone or any room on a two-building, eight-floor office campus in San Jose: the page opens on a floor map with step-by-step directions. Then drive the route as a tiny remote-control car (or run it as a dog or a cat), or race it against the clock.
 
 **Play it:** https://unique-name27.github.io/rc-office-campus/
 
@@ -8,10 +8,11 @@ Drive a tiny remote-control car (or run around as a dog or a cat) on a two-build
 
 ## What's in it
 
-- **Straight into the driver's seat.** The page opens with you driving on the floor you last visited (Building 1's lobby the first time), with a small card beside you: pick the car, the dog or the cat (and its color), then type where you want to go: a coworker, a team, a room, a floor or "outside". Pick one and you're taken there (a floor through the fade, a person or room by a route to follow). **Surprise me** picks somewhere for you, usually a coworker's desk. Esc hides or shows the card; on a phone, **Keep driving** closes it.
+- **Opens on the floor map.** The page opens on a full-screen map of the floor, drawn like the floor editor: rooms by type and name, team areas, everyone's desk in their team's color (names show as you zoom in). Type where you're going in **Where to?** (a person, a team, a room, a floor, "outside"), or tap a desk or a room on the map, and choose where you start: **My desk**, a building's entrance, or (opened from 3D) where you are. The route is drawn on the plan with numbered steps, and the panel lists them in plain words, floor by floor: "Go straight about 15 m", "Turn left at the Kitchen", "Take Elevator A up to Floor 3", "Sam Rivera's desk is on your right". Tap a step to see it on the map; the floor tabs (or the elevator pill at the end of the line) show the next floor. **Drive it** or **Walk it** puts you at the start in 3D with arrows on the floor and the next step on the status bar; **See it in 3D** shows the route from above, north-up like the map, drawn over the walls. **3D** (or G) goes to the 3D campus, and G, the **Map** button or a click on the minimap brings the map back. **Open in 3D next time** skips the map when the page opens.
+- **In the driver's seat.** In 3D you drive on the floor you last visited (Building 1's lobby the first time), with a small card beside you: pick the car, the dog or the cat (and its color), then type where you want to go: a coworker, a team, a room, a floor or "outside". Pick one and you're taken there (a floor through the fade, a person or room by a route to follow). **Surprise me** picks somewhere for you, usually a coworker's desk. Esc hides or shows the card; on a phone, **Keep driving** closes it.
 - **Campus overview.** Two buildings, four floors each (O). Click a building to open a floor, or drive in through a front door.
 - **Floors arranged by team.** Each team sits the way it really works: open benches, cubicles, private offices (finance, legal), lab benches with racks, scopes and test chambers (validation, characterization, failure analysis), or hot desks.
-- **Routes.** Search anyone or any room. Chevrons on the floor lead you there, including elevator rides and walking between buildings.
+- **Routes.** Search anyone or any room. On the map you get the steps; in 3D, chevrons on the floor lead you there, including elevator rides and walking between buildings, and the status bar says the next step ("Turn right in the Digital Design area · 12 m"). Screen readers hear each new step.
 - **Races.** "Race there" sets up gates from a standard start to any desk or room. There's also a coffee run on every floor: kitchen, then five desks.
 - **One look, built for speed.** Realistic materials in soft daylight (Kenney furniture and lab gear made in Blender), drawn without post-processing so it stays smooth on laptops and phones. A device that still can't keep up drops to a lower resolution by itself. On a laptop with two graphics chips, the page asks the browser for the faster one.
 - **Baked light and Blender materials in Studio.** On the sample floors and the campus, Studio uses light baked in Blender: light bouncing off the walls, soft shadows and ambient occlusion, and it is lighter on the graphics card: less time per frame than realtime light. Floors, carpet, desks and metal use textures made in Blender. A floor whose layout you change switches back to realtime light by itself. The light images (about 90 to 150 KB a floor) are not part of the page: the floor you start on loads its own, the rest download in the background afterwards, and changing floors waits behind the fade until the new floor's light is on. How to re-bake: `src/tools/bake/README.md`.
@@ -43,6 +44,7 @@ On this public page, setup changes and imported files stay in your browser tab a
 | Skills | hold Space through a turn (car turbo) · H (dog woof) · jump again or hold jump (cat double jump) | hold Drift · Woof · hold Jump ×2 |
 | Join a coworker's race | Y | Join race |
 | Camera | V | — |
+| Directions map | G (and back) | Map |
 | Find a person or room | / | Find |
 | Overview / campus | O | Overview |
 | Show / hide the options card | Esc | Options |
@@ -53,6 +55,8 @@ On this public page, setup changes and imported files stay in your browser tab a
 | Clear route | X | × on the route bar |
 | Switch car / dog / cat | P | Switch to … button |
 | My look | L | My look |
+
+On the map: / search · [ and ] the route's previous and next floor · + − and 0 zoom and fit · arrows pan (with the map focused) · X clears the route · Esc closes a list or the place card · G goes to 3D. Drag to move the map, pinch or scroll to zoom, tap a desk or a room for its directions.
 
 ## Loading real seating (team version)
 
@@ -74,6 +78,7 @@ Module tests (Node 18+, no dependencies):
 ```bash
 node src/tests/layout.test.js
 node src/tests/nav.test.js
+node src/tests/guide.test.js
 node src/tests/importers.test.js
 node src/tests/campus.test.js
 node src/tests/editor.test.js
@@ -81,6 +86,7 @@ node src/tests/people.test.js
 node src/tests/skills.test.js
 node src/tests/fun.test.js
 node src/tests/props.test.js
+node src/tests/integration.test.js
 ```
 
 `src/SPEC.md` describes the data formats: the floor layout spec, the floor model, the routing API, and how importing works.

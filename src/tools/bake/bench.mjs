@@ -66,7 +66,7 @@ const MEASURE = `(async n=>{const gl=__rc.renderer.getContext(),TQ=gl.getExtensi
   return{gpuMs:ms.length?+(ms.reduce((a,b)=>a+b,0)/ms.length).toFixed(3):null,wallMs:+wall.toFixed(3),...inf,baked:__rc.BAKE.on,shadows:R.shadowMap.enabled}})`;
 try {
   await connect(); await send('Runtime.enable'); await send('Page.enable');
-  await send('Page.navigate', { url: `http://127.0.0.1:${HTTP}/rc.html` });
+  await send('Page.navigate', { url: `http://127.0.0.1:${HTTP}/rc.html#3d` }); // #3d: open in 3D, not on the directions map
   let ok = false; for (let i = 0; i < 160; i++) { await sleep(250); try { if (await evalJS('!!(window.__rc&&window.__rc.WM)')) { ok = true; break } } catch (_) {} }
   if (!ok) throw new Error('the game never started');
   console.log('GPU:', await evalJS(`(()=>{const gl=__rc.renderer.getContext(),e=gl.getExtension('WEBGL_debug_renderer_info');return e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):''})()`));
