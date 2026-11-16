@@ -193,9 +193,23 @@ image, no zone subtitles), a Where-to combobox (the game's `whereSearch`), From 
 building's entrance, standing where `goInside` puts you), the route on the plan (the leg of the floor on screen) with numbered steps,
 floor tabs per leg, and the steps listed by floor. It reads `modelFor(key)` / `extModel()` and never builds a 3D world; while it is
 open `frame()` only sends presence. `routeTo(dest, quiet, from)` takes the From as the route's start (kept as `route.from`, and reused
-by overview replans), and stores `route.guide`. Drive it / Walk it put the car (or you) at the start of leg 0, facing `from.a` (else
-along the route); See it in 3D opens the overview north-up (`ovFrameRoute`) with the leg as a ribbon over everything (`ribbonFor`; the
-meshes live in `fx`, outside `root`, so the bake never sees them). Keys: G opens it from 3D and goes back; on the map / search, [ ] the
+by overview replans), and stores `route.guide`. Drive it puts the car at the start of leg 0, facing `from.a` (else along the route).
+See it in 3D opens the route view (`rvOpen`, `#rv`, `body[data-rview]`): the overview with the steps beside it (the start card and the
+side panel step aside; `stepsInto` builds the list for both the map and the view). `rv = {li, n}`: n 0 frames the whole leg north-up
+(`ovFrameRoute`); a step (`rvStep`) centers the overview on `step.at`, turned to look along the way you go there (`head`, minus `deg` for
+a turn: the way you come in), zoomed to about 14 m (30 outside, via `ovBaseD`), with a label of its number and words (`stepMark`).
+A step or a leg on another world goes there through the fade (`goWorld`, overview). The leg is a ribbon over everything (`ribbonFor`;
+the meshes live in `fx`, outside `root`, so the bake never sees them); its start / end labels carry `act` prev / next when there is a
+leg before / after worth showing (`rvLegBy` skips ones under .5 m): clicking one (`tagActAt`, a raycast on the sprites) goes on to
+that leg (`rvTag`, from `route.li`, the leg whose ribbon carries the label: when stepping, the next leg's first step or the
+previous leg's last step; else the whole leg). In the overview the right button, Shift-drag or two fingers
+move the point it turns around (`ovPan`). Leaving the overview (Drive it), another world picked by hand (O, Campus, a building, See floor:
+`goCampus` / `goFloor`), clearing the route or a replan that finds no way closes the view (a step's close-up zoom is undone); Esc and x
+close it too, keeping the route. A new route under the view (`rv.r !== route`: planned on the map or in Find, or replanned after a
+data change) starts again on its first leg (the same destination keeps the step). On a phone the card is a bottom sheet and the view moves up (`vShiftY`, a view offset).
+Cameras: `camMode` "third" (behind and above) or "top" (north-up), V toggles, kept in localStorage `rc-cam`; both read the keys
+the same way (forward = the way you face). Walking (first person) is no longer offered (no C key or Walk button); its code paths are
+unreachable. Keys: G opens it from 3D and goes back; on the map / search, [ ] the
 route's floors, + − 0 zoom, X clear, Esc closes a list or the place card (and the map, when it was opened from 3D). It opens at boot
 unless `location.hash` has `3d` (the bake tools use `rc.html#3d`) or localStorage `rc-start` is `"3d"` ("Open in 3D next time").
 

@@ -219,7 +219,7 @@ function syncCar(c,dt,remote){
   }
   c.squash=Math.max(0,c.squash-dt*4);
   v.tilt.rotation.set(c.pitch,0,c.roll);v.tilt.position.y=-c.squash*.025;
-  if(v.legs){animateAnimal(c,v,dt);skillPose(c,v,dt);v.head.visible=!(c===me&&mode==="drive"&&!fly&&camMode==="bumper");if(v.under)v.under.rotation.x=c.pitch;v.cup.visible=!!c.cup;return}
+  if(v.legs){animateAnimal(c,v,dt);skillPose(c,v,dt);if(v.under)v.under.rotation.x=c.pitch;v.cup.visible=!!c.cup;return}
   v.wheels.forEach(w=>{w.sp.rotation.x-=c.vF/.055*dt;if(w.f)w.pv.rotation.y=c.drift?-c.driftDir*.32:c.steer*.42});
   v.ap.rotation.z=Math.sin(T*9)*.05*Math.min(1,sp/3)-c.steer*.06;v.ap.rotation.x=clamp(c.thr*-.12,-.2,.2);
   if(v.under&&S.glow){v.under.material.opacity=.65+Math.sin(T*4+c.x)*.15}
@@ -263,38 +263,43 @@ function computeBotPath(){
 }
 
 /* ---------- camera + modes ---------- */
-let mode="overview",camMode="chase",fly=null,camYawOff=0,camDrag=false,topH=6.5,trans=false;
+// camMode: "third" (up behind you) or "top" (top-down, north up); the choice is kept for next time
+let mode="overview",camMode=store.get("rc-cam")==="top"?"top":"third",fly=null,camYawOff=0,camDrag=false,topH=6.5,trans=false;
 const camPos=new V3(),camLook=new V3(),_PP=new V3(),_LL=new V3();
 const portrait=()=>innerWidth<innerHeight;
 const ov={a:portrait()?Math.PI/2+.25:.45,e:.95,zoom:1,tx:0,tz:1,lastUser:-1e9};
 const walker={x:0,z:0,yaw:0,pitch:-.05};
 let tour=null;
-function ovPose(P,L){
+// the overview camera's distance at zoom 1 (the whole floor or campus in view)
+function ovBaseD(){
   const asp=camera.aspect||1,fov=asp<1?50:42,hf=2*Math.atan(Math.tan(fov*Math.PI/360)*asp);
   const camp=WKIND==="campus",R=asp<1?PD*(camp?.6:.64):PW*(camp?.56:.6),base=camp?60:30;
-  const d=Math.max(base,R/Math.tan(hf/2))*ov.zoom;
-  L.set(ov.tx,camp?6:0,ov.tz);P.set(ov.tx+Math.sin(ov.a)*Math.cos(ov.e)*d,Math.sin(ov.e)*d,ov.tz+Math.cos(ov.a)*Math.cos(ov.e)*d);
+  return Math.max(base,R/Math.tan(hf/2));
+}
+function ovPose(P,L){
+  const camp=WKIND==="campus",d=ovBaseD()*ov.zoom;
+  L.set(ov.tx,camp?6*Math.min(1,ov.zoom/.6):0,ov.tz);P.set(ov.tx+Math.sin(ov.a)*Math.cos(ov.e)*d,Math.sin(ov.e)*d,ov.tz+Math.cos(ov.a)*Math.cos(ov.e)*d);
 }
 function walkPose(P,L){const arc=tour?Math.sin(easeIO(Math.min(1,tour.t))*Math.PI)*Math.min(6,Math.hypot(tour.to.x-tour.from.x,tour.to.z-tour.from.z)*.15):0;P.set(walker.x,1.62+arc,walker.z);L.set(walker.x-Math.sin(walker.yaw)*Math.cos(walker.pitch),P.y+Math.sin(walker.pitch),walker.z-Math.cos(walker.yaw)*Math.cos(walker.pitch))}
 function drivePose(c,P,L){
-  const h=c.camH+camYawOff,fx_=-Math.sin(h),fz_=-Math.cos(h),sp=Math.min(11,Math.hypot(c.vx,c.vz));
-  const ah=c.kind==="dog"?.16:c.kind==="cat"?.08:0;
-  if(camMode==="bumper"){const ey=c.kind==="dog"?.45:c.kind==="cat"?.34:.17,ez=c.kind==="car"?.04:Math.min(c.kind==="dog"?.34:.27,(AVP[c.kind]||AVP.car).ax+(AVP[c.kind]||AVP.car).r-.04);P.set(c.x-Math.sin(c.h)*ez,c.y+ey,c.z-Math.cos(c.h)*ez);L.set(c.x-Math.sin(c.h)*3,c.y+ey-.05,c.z-Math.cos(c.h)*3);return}
-  if(camMode==="high"){P.set(c.x-fx_*3.6,c.y+3.4,c.z-fz_*3.6);L.set(c.x+fx_*1.2,c.y,c.z+fz_*1.2);return}
+  const h=c.camH+camYawOff,fx_=-Math.sin(h),fz_=-Math.cos(h);
   if(camMode==="top"){const lx=c.x+c.vx*.3,lz=c.z+c.vz*.3;L.set(lx,c.y*.3,lz);P.set(lx,topH,lz+topH*.03);return}
-  const dist=1.05+ah*1.2+sp*.035;P.set(c.x-fx_*dist,c.y+.42+ah*1.3+sp*.008,c.z-fz_*dist);L.set(c.x+fx_*.9,c.y+.12+ah,c.z+fz_*.9);
+  // 3rd person: up behind you, looking a little ahead; indoors under the ceiling and inside the floor (as the follow clamps it, so
+  // the swoop in ends exactly there)
+  let px=c.x-fx_*3.6,pz=c.z-fz_*3.6,py=c.y+3.4;
+  if(WKIND==="floor"){px=clamp(px,-PW/2+.4,PW/2-.4);pz=clamp(pz,-PD/2+.4,PD/2-.4);py=Math.min(py,H-.15)}
+  P.set(px,py,pz);L.set(c.x+fx_*1.2,c.y,c.z+fz_*1.2);
 }
-function fovFor(m){if(m==="overview")return camera.aspect<1?50:42;if(m==="walk")return 70;return camMode==="bumper"?76:camMode==="high"?55:camMode==="top"?50:62}
+function fovFor(m){if(m==="overview")return camera.aspect<1?50:42;if(m==="walk")return 70;return camMode==="top"?50:55}
 function poseFor(m,P,L){if(m==="overview")ovPose(P,L);else if(m==="walk")walkPose(P,L);else drivePose(me,P,L)}
-const CAMNAMES={chase:"Chase cam",bumper:"Bumper cam",high:"High cam",top:"Top-down"};
-const camName=m=>m==="bumper"&&me.kind!=="car"?"Eye-level cam":CAMNAMES[m];
+const CAMNAMES={third:"3rd person",top:"Top-down"};
+const camName=m=>CAMNAMES[m]||CAMNAMES.third;
 function setMode(m){
   const was=mode;mode=m;document.body.dataset.mode=m;
-  $("bSwap").innerHTML=m==="walk"?'Drive <kbd>C</kbd>':(WKIND==="campus"?'Walk <kbd>C</kbd>':'Walk <kbd>C</kbd>');
   $("bCam").innerHTML=camName(camMode)+' <kbd>V</kbd>';
   if(m!=="walk"){tour=null;if(document.pointerLockElement)document.exitPointerLock()}
   if(m!=="drive"){if(run)runCancel();if(race)raceCancel();closeResult()}
-  if(m!=="overview"){closeTimes();tip.hidden=true;cv.style.cursor=""}
+  if(m!=="overview"){closeTimes();tip.hidden=true;cv.style.cursor="";rvClose(true)}
   if(was==="overview"&&m!=="overview"&&$("start").contains(document.activeElement))document.activeElement.blur(); // arrow keys steer, not a chip
   if(m==="overview")hideElev();
   if(was==="walk"&&m!=="walk"&&innerWidth<=760)closeFind();
@@ -332,7 +337,7 @@ function makeRoomFor(kind){
   return false;
 }
 function stopKeys(){for(const k in keys)keys[k]=false;tc.gas=tc.brake=tc.boost=tc.drift=tc.jump=false;tc.joy=false;tc.jx=tc.jy=0;setKnob(0,0)}
-let shadowHS=0,camHintShown=false,vShift=0;
+let shadowHS=0,camHintShown=false,vShift=0,vShiftY=0;
 function camFrame(dt,now){
   if(fly){
     fly.t+=dt/fly.dur;const t=Math.min(1,fly.t),e=easeIO(t);poseFor(fly.to,_PP,_LL);
@@ -340,7 +345,7 @@ function camFrame(dt,now){
     camPos.set(lerp(p0.x,_PP.x,e),lerp(p0.y,_PP.y,ey),lerp(p0.z,_PP.z,e));
     camLook.lerpVectors(fly.l0,_LL,easeIO(Math.min(1,t*1.15)));
     camera.fov=lerp(fly.f0,fovFor(fly.to),e);
-    if(t>=1){fly=null;document.body.dataset.fly="0";if(mode==="drive"&&!camHintShown){camHintShown=true;toast(document.body.classList.contains("touch")?(camMode==="top"?"Push the stick the way you want to go. ":"Steer with the stick, press Go to drive. ")+SKILL_TOUCH[me.kind]:me.kind==="car"?"W A S D to drive · hold Space through a turn for a turbo · Shift boost · J jump":me.kind==="dog"?"W A S D to run · Space jump · Shift sprint · H big woof pushes chairs":"W A S D to run · Space jump, again (or keep holding) to double jump · Shift sprint")}}
+    if(t>=1){fly=null;document.body.dataset.fly="0";if(mode==="drive"&&!camHintShown){camHintShown=true;toast(document.body.classList.contains("touch")?"Steer with the stick, press Go to drive. "+SKILL_TOUCH[me.kind]:me.kind==="car"?"W A S D to drive · hold Space through a turn for a turbo · Shift boost · J jump":me.kind==="dog"?"W A S D to run · Space jump · Shift sprint · H big woof pushes chairs":"W A S D to run · Space jump, again (or keep holding) to double jump · Shift sprint")}}
   }else if(mode==="overview"){
     if(!REDUCED&&now-ov.lastUser>6000&&!(route&&curLeg()))ov.a+=dt*.035; // (a route stays north-up, like the map)
     ovPose(_PP,_LL);const k=1-Math.exp(-dt*6);camPos.lerp(_PP,k);camLook.lerp(_LL,k);camera.fov+=(fovFor("overview")-camera.fov)*k;
@@ -349,7 +354,7 @@ function camFrame(dt,now){
   }else{
     me.camH+=angDiff(me.camH,me.h)*Math.min(1,dt*(me.drift?3:5.5));
     if(!camDrag)camYawOff*=Math.exp(-dt*2.5);
-    drivePose(me,_PP,_LL);const k=camMode==="bumper"?1:1-Math.exp(-dt*(camMode==="top"?7:camMode==="high"?5:9));
+    drivePose(me,_PP,_LL);const k=1-Math.exp(-dt*(camMode==="top"?7:5));
     camPos.lerp(_PP,k);camLook.lerp(_LL,k);
     if(camMode!=="top"&&WKIND==="floor"){camPos.x=clamp(camPos.x,-PW/2+.4,PW/2-.4);camPos.z=clamp(camPos.z,-PD/2+.4,PD/2-.4)}camPos.y=Math.max(.08,camPos.y);
     if(WKIND==="floor"&&camMode!=="top")camPos.y=Math.min(camPos.y,H-.15);
@@ -360,9 +365,12 @@ function camFrame(dt,now){
   shake=Math.max(0,shake-dt*2.5);
   camera.lookAt(camLook);
   // in the overview, center the scene in the gap between the start card (left) and the side panel (right)
-  const vw=innerWidth,wantShift=mode==="overview"&&!fly&&vw>900?Math.round((Math.min(430,vw-28)+14-(272+14))/2):0;
-  vShift+=(wantShift-vShift)*Math.min(1,dt*5);
-  if(Math.abs(vShift)>.5)camera.setViewOffset(vw,innerHeight,-vShift,0,vw,innerHeight);else if(camera.view&&camera.view.enabled)camera.clearViewOffset();
+  // (the route view's card: the scene centers in the space right of it, whatever its width; on a phone it is a bottom sheet)
+  const vw=innerWidth,rvEl=rv&&vw>760?$("rv"):null,wantShift=mode==="overview"&&!fly?(rvEl?Math.round((rvEl.offsetLeft+rvEl.offsetWidth)/2):vw>900?Math.round((Math.min(430,vw-28)+14-(272+14))/2):0):0;
+  // on a phone the 3D route view's card is a sheet at the bottom: the scene moves up into the part you can see
+  const wantY=mode==="overview"&&!fly&&rv&&vw<=760?Math.round(Math.min(innerHeight*.6,$("rv").offsetHeight+14)/2):0;
+  vShift+=(wantShift-vShift)*Math.min(1,dt*5);vShiftY+=(wantY-vShiftY)*Math.min(1,dt*5);
+  if(Math.abs(vShift)>.5||Math.abs(vShiftY)>.5)camera.setViewOffset(vw,innerHeight,-vShift,vShiftY,vw,innerHeight);else if(camera.view&&camera.view.enabled)camera.clearViewOffset();
   camera.near=clamp(camPos.y*.015,.02,.8);camera.far=WKIND==="campus"?900:400;camera.updateProjectionMatrix();
   if(sun){
     const dist=camPos.distanceTo(camLook),hs=dist<3?9:dist<10?16:dist<24?28:dist<60?50:Math.min(140,Math.max(PW,PD)*.62);
@@ -475,14 +483,15 @@ function routeTo(dest,quiet,from){
   let start=from||(mode==="overview"&&route&&route.from)||null;
   if(!start){const p=curPos();start={w:p.w,x:p.x,z:p.z,a:mode==="drive"?me.h:mode==="walk"?walker.yaw:null,label:""}}
   let plan=null;try{plan=NAV.plan(navWorld(),start,{w:dest.w,x:dest.x,z:dest.z,name:dest.name})}catch(e){console.error(e)}
-  if(!plan||!plan.legs||!plan.legs.length){route=null;routeVisuals(true);if(!quiet)toast("Couldn't find a way to "+dest.name+" from here.");return false}
+  if(!plan||!plan.legs||!plan.legs.length){route=null;if(rv)rvClose(true);routeVisuals(true);if(!quiet)toast("Couldn't find a way to "+dest.name+" from here.");return false}
   let guide=null;try{guide=GUIDE.build(plan,{model:k=>k==="campus"?extModel():modelFor(k),place:floorName,short:floorShort,to:dest,from:{label:start.label||"",a:isFinite(start.a)?start.a:null}})}catch(e){console.error(e)}
   // pending: planned from a chosen start (the map, or in the overview) and not followed yet: Let's go starts it there
   route={to:dest,from:start,plan,guide,li:0,hint:0,offT:0,last:performance.now(),arrived:false,said:0,pending:!!from||mode==="overview"};syncLeg();routeVisuals(true);
   if(!quiet){const fl=dest.w===WKEY?"":" · "+floorName(dest.w);toast(`Route to ${dest.name}${fl} · ${Math.round(plan.len)} m`)}
+  if(rv)rvRender(); // the 3D route view lists the new steps
   return true;
 }
-function clearRoute(){route=null;setTarget(null);routeVisuals(true);statusKey="";if(mode==="overview")ov.zoom=1}
+function clearRoute(){route=null;rvClose(true);setTarget(null);routeVisuals(true);statusKey="";if(mode==="overview")ov.zoom=1}
 function syncLeg(){if(!route)return;const L=route.plan.legs;let i=route.li;if(!L[i]||L[i].w!==WKEY){const j=L.findIndex((l,k)=>k>=Math.min(route.li,L.length-1)&&l.w===WKEY);i=j>=0?j:L.findIndex(l=>l.w===WKEY)}if(i!==route.li){route.li=i;route.hint=0}}
 function curLeg(){if(!route)return null;const l=route.plan.legs[route.li];return l&&l.w===WKEY?l:null}
 function routeNextFloor(){const l=curLeg();if(!l||l.end.kind!=="elev")return null;const p=CAMPUS.parseKey(l.end.to||"");return p?p.f:null}
@@ -501,7 +510,7 @@ function routeVisuals(force){
   // chevrons along the active leg, a beacon at its end; in the overview the leg as a ribbon instead (the arrows are specks there)
   const leg=race?{pts:race.pts,end:{kind:"dest"}}:curLeg();
   const rib=mode==="overview"&&!race&&!!leg&&!!leg.pts&&leg.pts.length>1;
-  ribbonFor(rib?leg:null);
+  ribbonFor(rib?leg:null);if(stepTag&&!rib)stepTag.visible=false; // (the step label stands on the route's ribbon only)
   if(rib){chevMesh.count=0;const e=leg.pts[leg.pts.length-1];beacon.visible=true;beacon.position.set(e[0],0,e[1]);ribbonTags();return}
   if(!leg||!leg.pts||leg.pts.length<2){chevMesh.count=0;beacon.visible=!!(target&&target.w===WKEY&&!race);if(beacon.visible){beacon.position.set(target.x,0,target.z)}return}
   let pts=leg.pts;
@@ -531,10 +540,19 @@ function ribbonFor(leg){
   const prev=li>0?L[li-1].end.kind:"",f=route.from,cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
   const st=li<=0?(f&&f.label?"Start · "+cap(String(f.label).replace(/^the /,"")):"Start"):prev==="elev"?"Out of the elevator":prev==="enter"?"In through the front door":prev==="exit"?"Out the front door":"Start";
   const en=leg.end.kind==="dest"?(route.to&&route.to.name)||"Destination":(last&&last.short)||leg.end.label||"Next";
-  const a=leg.pts[0],b=leg.pts[leg.pts.length-1];
-  for(const[t,p,y]of[[st,a,1.1],[en,b,2.2]]){const s_=spriteFrom(textCanvas([t],{size:44,pad:16,stripe:S.acc}),.13,true);tags.add(s_);ribT.push({s:s_,x:p[0],y,z:p[1]})}
+  const a=leg.pts[0],b=leg.pts[leg.pts.length-1],nx=rvLegBy(li,1),pv=rvLegBy(li,-1);
+  for(const[t,p,y,act]of[[pv>=0?"‹ "+st:st,a,1.1,pv>=0?"prev":null],[nx>=0?en+" ›":en,b,2.2,nx>=0?"next":null]]){const s_=spriteFrom(textCanvas([t],{size:44,pad:16,stripe:S.acc}),.13,true);s_.userData.act=act;tags.add(s_);ribT.push({s:s_,x:p[0],y,z:p[1],act})}
 }
-function ribbonTags(){for(const t of ribT)placeTag(t.s,t.x,groundY(t.x,t.z)+t.y,t.z)}
+function ribbonTags(){
+  for(const t of ribT)placeTag(t.s,t.x,groundY(t.x,t.z)+t.y,t.z);
+  if(stepTag){const st=stepTagSt,on=!!st&&st.w===WKEY&&!!st.at;stepTag.visible=on;if(on)placeTag(stepTag,st.at[0],groundY(st.at[0],st.at[1])+1.7,st.at[1])}
+}
+// the step on screen in the 3D route view: its number and words, standing where it happens
+let stepTag=null,stepTagSt=null;
+function stepMark(st){
+  if(stepTag){disposeSprite(stepTag);stepTag=null}stepTagSt=st&&st.at?st:null;if(!stepTagSt)return;
+  stepTag=spriteFrom(textCanvas([st.n+"  "+(st.short||st.text)],{size:44,pad:16,stripe:S.acc}),.15,true);stepTag.renderOrder=11;tags.add(stepTag);ribbonTags();
+}
 // the overview framed on the route's leg in this world, north-up like the directions map
 function ovFrameRoute(){
   const leg=curLeg();if(!leg||!leg.pts||!leg.pts.length)return;

@@ -7,30 +7,26 @@ let edOpen=false;
 function readDrive(){
   const k=keys,up=k.KeyW||k.ArrowUp,dn=k.KeyS||k.ArrowDown,lf=k.KeyA||k.ArrowLeft,rt=k.KeyD||k.ArrowRight;
   const boost=!!(k.ShiftLeft||k.ShiftRight||tc.boost),drift=me.kind==="car"&&!!(k.Space||tc.drift);let thr=0,steer=0;
-  if(camMode==="top"){
-    let dx=(rt?1:0)-(lf?1:0),dz=(dn?1:0)-(up?1:0);if(tc.joy){dx+=tc.jx;dz+=tc.jy}
-    const m=Math.min(1,Math.hypot(dx,dz));
-    if(m>.18){const hd=Math.atan2(-dx,-dz),d=angDiff(me.h,hd);steer=clamp(d*2.4,-1,1);thr=Math.abs(d)>2.6&&me.vF>1.5?-1:m}
-    if(tc.gas&&!(m>.18))thr=1;if(tc.brake)thr=-1;
-  }else{
-    thr=(up?1:0)-(dn?1:0)+(tc.gas?1:0)-(tc.brake?1:0);steer=(lf?1:0)-(rt?1:0)-(tc.joy?tc.jx*1.3:0);
-  }
+  // both camera views: forward is the way you face, left and right turn (top-down too)
+  thr=(up?1:0)-(dn?1:0)+(tc.gas?1:0)-(tc.brake?1:0);steer=(lf?1:0)-(rt?1:0)-(tc.joy?tc.jx*1.3:0);
   const jumpHeld=!!(k.KeyJ||(me.kind!=="car"&&k.Space)||tc.jump); // held jump: the cat doubles by itself near the top
   return{thr:clamp(thr,-1,1),steer:clamp(steer,-1,1),boost,drift,jumpHeld,park:false};
 }
-function overviewKey(){if(fly||trans)return;if(mode!=="overview")flyTo("overview");else if(WKIND==="floor")goCampus();else{if(camMode==="top")setCam("chase");flyTo("drive",2.4)}}
-function goCampus(){return goWorld("campus",{mode:"overview",title:DATA.campus.name||"Campus",sub:`${DATA.campus.buildings.length} buildings`})}
-function goFloor(key,dest){return goWorld(key,{mode:"overview"}).then(ok=>{if(ok&&dest){setTarget(dest);routeVisuals(true);ov.tx=dest.x*.5;ov.tz=dest.z*.5}return ok})}
+function overviewKey(){if(fly||trans)return;if(mode!=="overview")flyTo("overview");else if(WKIND==="floor")goCampus();else flyTo("drive",2.4)}
+// (a floor or the campus picked by hand closes the 3D route view: its card and labels belong to the route's own floors)
+function goCampus(){if(rv)rvClose(true);return goWorld("campus",{mode:"overview",title:DATA.campus.name||"Campus",sub:`${DATA.campus.buildings.length} buildings`})}
+function goFloor(key,dest){if(rv)rvClose(true);return goWorld(key,{mode:"overview"}).then(ok=>{if(ok&&dest){setTarget(dest);routeVisuals(true);ov.tx=dest.x*.5;ov.tz=dest.z*.5}return ok})}
 addEventListener("keydown",e=>{
   if(edOpen)return;
   audio();
   if(!$("setup").hidden){if(e.key==="Escape"&&!$("dlg")){closeSetup()}return}
   if(mapOpen){mapKey(e);return} // the directions map has its own keys
   if(e.key==="/"&&!typing()){e.preventDefault();openFind();return}
-  if(e.key==="Escape"){if(typing()){document.activeElement.blur();return}if(!$("mePop").hidden){closeMe();return}if($("panel").classList.contains("open")){closeFind();return}if(!$("result").hidden){closeResult();return}if(elevAt){elevDismissed=elevAt.id;hideElev();return}if(mode!=="overview"&&!fly&&!trans){setOpts(!optsOpen);return}}
+  if(e.key==="Escape"){if(typing()){document.activeElement.blur();return}if(!$("mePop").hidden){closeMe();return}if($("panel").classList.contains("open")){closeFind();return}if(rv&&mode==="overview"){rvClose();return}if(!$("result").hidden){closeResult();return}if(elevAt){elevDismissed=elevAt.id;hideElev();return}if(mode!=="overview"&&!fly&&!trans){setOpts(!optsOpen);return}}
   if(typing())return;
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const tag=document.activeElement&&document.activeElement.tagName;
+  if(rv&&mode==="overview"&&document.body.dataset.find!=="1"&&$("mePop").hidden&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){e.preventDefault();if(!e.repeat&&!fly&&!trans)rvStepBy(e.key==="ArrowRight"?1:-1);return} // the 3D route view: step by step
   if(mode==="drive"&&(e.code==="Space"||e.code.startsWith("Arrow")))e.preventDefault();
   keys[e.code]=true;
   if(tour&&/^(Key[WASD]|Arrow)/.test(e.code))tour=null;
@@ -39,7 +35,6 @@ addEventListener("keydown",e=>{
   switch(e.code){
     case"KeyO":overviewKey();break;
     case"KeyG":e.preventDefault();openMap({});break; // (no "g" typed into the map's search)
-    case"KeyC":if(fly||trans)break;if(mode==="overview")flyTo(WKIND==="floor"?"walk":"drive",2.2);else flyTo(mode==="walk"?"drive":"walk",1.1);break;
     case"KeyV":if(mode==="drive")cycleCam();break;
     case"KeyM":setMuted(!muted);toast(muted?"Sound off":"Sound on");break;
     case"KeyH":if(mode==="drive")honk();break;
@@ -56,8 +51,8 @@ addEventListener("keydown",e=>{
 });
 addEventListener("keyup",e=>{keys[e.code]=false;if(e.key==="Meta")stopKeys();if(mode==="drive"&&e.code==="Space")e.preventDefault()});
 addEventListener("blur",()=>stopKeys());
-function cycleCam(){const order=["chase","bumper","high","top"];setCam(order[(order.indexOf(camMode)+1)%order.length])}
-function setCam(m){camMode=m;$("bCam").innerHTML=camName(m)+' <kbd>V</kbd>';$("joyHint").textContent=m==="top"?"Drive":"Steer";camYawOff=0;toast(camName(m)+(m==="top"?": push the way you want to go":""))}
+function cycleCam(){setCam(camMode==="top"?"third":"top")}
+function setCam(m){camMode=m==="top"?"top":"third";store.set("rc-cam",camMode);$("bCam").innerHTML=camName(camMode)+' <kbd>V</kbd>';camYawOff=0;toast(camMode==="top"?"Top-down: forward is the way you're facing":"3rd person")}
 // canvas pointer: overview orbit/zoom + picking, drive look-around, walk look/stick
 const ptrs=new Map();let pinch=0,stick=null;
 const pickRay=new THREE.Raycaster(),_ndc=new THREE.Vector2();
@@ -75,9 +70,9 @@ function deskAt(e){
 }
 const tip=$("tip");
 cv.addEventListener("pointerdown",e=>{
-  audio();if(typing())document.activeElement.blur();if(e.button>0)return;
+  audio();if(typing())document.activeElement.blur();if(e.button>0&&!(mode==="overview"&&e.button===2))return;
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
-  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY,t0:performance.now(),walk:e.clientX<innerWidth/2,t:e.pointerType,moved:0});
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY,t0:performance.now(),walk:e.clientX<innerWidth/2,t:e.pointerType,moved:0,pan:mode==="overview"&&(e.button===2||e.shiftKey)});
   if(mode==="overview")ov.lastUser=performance.now();
   if(mode==="walk"&&!fly){if(e.pointerType==="mouse"&&cv.requestPointerLock){try{const r=cv.requestPointerLock();r&&r.catch&&r.catch(()=>{})}catch(_){}}else tour=null}
   pinch=0;
@@ -85,26 +80,40 @@ cv.addEventListener("pointerdown",e=>{
 cv.addEventListener("pointermove",e=>{
   if(mode==="walk"&&document.pointerLockElement===cv){look(e.movementX,e.movementY);return}
   const o=ptrs.get(e.pointerId);
-  if(!o){if(mode==="overview"&&WKIND==="campus"&&e.pointerType==="mouse"&&!fly&&!trans){const hit=bldgAt(e);if(hit){tip.hidden=false;tip.textContent=`${hit.b.name} · Floor ${hit.f}`;tip.style.left=e.clientX+"px";tip.style.top=e.clientY+"px";cv.style.cursor="pointer"}else{tip.hidden=true;cv.style.cursor=""}}return}
+  if(!o){if(mode==="overview"&&e.pointerType==="mouse"&&!fly&&!trans){
+      const ta=tagActAt(e),hit=!ta&&WKIND==="campus"?bldgAt(e):null,tx=ta?rvTagTip(ta):hit?`${hit.b.name} · Floor ${hit.f}`:"";
+      if(tx){tip.hidden=false;tip.textContent=tx;tip.style.left=e.clientX+"px";tip.style.top=e.clientY+"px";cv.style.cursor="pointer"}else if(cv.style.cursor||!tip.hidden){tip.hidden=true;cv.style.cursor=""}}
+    return}
   const dx=e.clientX-o.x,dy=e.clientY-o.y;o.x=e.clientX;o.y=e.clientY;o.moved+=Math.abs(dx)+Math.abs(dy);
   if(mode==="overview"){
     ov.lastUser=performance.now();tip.hidden=true;
-    if(ptrs.size>=2){const a=[...ptrs.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(pinch)ov.zoom=clamp(ov.zoom*pinch/d,.25,1.8);pinch=d}
+    if(ptrs.size>=2){const a=[...ptrs.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(pinch)ov.zoom=clamp(ov.zoom*pinch/d,.1,1.8);pinch=d;ovPan(dx/2,dy/2)}
+    else if(o.pan)ovPan(dx,dy);
     else{ov.a-=dx*.005;ov.e=clamp(ov.e+dy*.004,.3,1.45)}
   }else if(mode==="walk"){if(o.t==="touch"){if(o.walk)stick={x:(e.clientX-o.ox)/60,y:(e.clientY-o.oy)/60};else look(dx*1.6,dy*1.6)}else look(dx,dy)}
   else if(mode==="drive"){if(camMode==="top")return;camYawOff=clamp(camYawOff-dx*.006,-3,3);camDrag=true}
 });
 function ptrUp(e){
   const o=ptrs.get(e.pointerId);
-  if(o&&e.type==="pointerup"&&o.moved<8&&performance.now()-o.t0<600&&mode==="overview"&&!fly&&!trans&&ptrs.size===1){
-    if(WKIND==="campus"){const hit=bldgAt(e);if(hit){tip.hidden=true;goFloor(CAMPUS.key(hit.b.id,hit.f))}}
+  if(o&&e.type==="pointerup"&&!o.pan&&o.moved<8&&performance.now()-o.t0<600&&mode==="overview"&&!fly&&!trans&&ptrs.size===1){
+    const ta=tagActAt(e);
+    if(ta){tip.hidden=true;cv.style.cursor="";rvTag(ta)}
+    else if(WKIND==="campus"){const hit=bldgAt(e);if(hit){tip.hidden=true;goFloor(CAMPUS.key(hit.b.id,hit.f))}}
     else{const di=deskAt(e);if(di!=null){const d=WM.desks[di];if(d.person>=0){const it=(buildIndex()).find(x=>x.w===WKEY&&x.id==="desk:"+d.id);if(it){openFind(true);showPick(it)}}}}
   }
   if(o&&o.walk)stick=null;ptrs.delete(e.pointerId);if(!ptrs.size){camDrag=false;pinch=0}
 }
 cv.addEventListener("pointerup",ptrUp);cv.addEventListener("pointercancel",ptrUp);cv.addEventListener("lostpointercapture",e=>{if(ptrs.has(e.pointerId))ptrUp(e)});
 cv.addEventListener("pointerleave",()=>{tip.hidden=true});
-cv.addEventListener("wheel",e=>{e.preventDefault();if(mode==="overview"){ov.zoom=clamp(ov.zoom*Math.exp(e.deltaY*.0012),.25,1.8);ov.lastUser=performance.now()}else if(mode==="drive"&&camMode==="top"){topH=clamp(topH*Math.exp(e.deltaY*.0012),3.5,WKIND==="campus"?60:24)}},{passive:false});
+cv.addEventListener("contextmenu",e=>{if(mode==="overview")e.preventDefault()}); // (the right button moves the overview)
+// the route's door / elevator labels in the overview that take you to the next part of the way (or back): which one is under the pointer
+function tagActAt(e){const l=ribT.filter(t=>t.act&&t.s.visible);if(!l.length)return null;ndc(e);const h=pickRay.intersectObjects(l.map(t=>t.s),false)[0];return h?h.object.userData.act:null}
+// move the point the overview turns around with the pointer (it stays over the floor)
+function ovPan(dx,dy){
+  const mpp=2*camPos.distanceTo(camLook)*Math.tan(camera.fov*Math.PI/360)/Math.max(1,innerHeight),fy=mpp/Math.max(.35,Math.sin(ov.e)),s=Math.sin(ov.a),c=Math.cos(ov.a);
+  ov.tx=clamp(ov.tx-c*dx*mpp-s*dy*fy,-PW/2,PW/2);ov.tz=clamp(ov.tz+s*dx*mpp-c*dy*fy,-PD/2,PD/2);ov.lastUser=performance.now();
+}
+cv.addEventListener("wheel",e=>{e.preventDefault();if(mode==="overview"){ov.zoom=clamp(ov.zoom*Math.exp(e.deltaY*.0012),.1,1.8);ov.lastUser=performance.now()}else if(mode==="drive"&&camMode==="top"){topH=clamp(topH*Math.exp(e.deltaY*.0012),3.5,WKIND==="campus"?60:24)}},{passive:false});
 // touch controls
 const joy=$("joy"),knob=$("knob");let joyId=null;
 function setKnob(x,y){knob.style.transform=`translate(${x*40}px,${y*40}px)`}
@@ -184,10 +193,9 @@ $("avChips").addEventListener("keydown",e=>{if(!/Arrow(Left|Right|Up|Down)/.test
   pj.addEventListener("pointerdown",e=>{e.preventDefault();audio();if(mode!=="drive")return;me.jumpReq=true;tc.jump=true;pj.dataset.on="1";try{pj.setPointerCapture(e.pointerId)}catch(_){}});
   pj.addEventListener("pointerup",off);pj.addEventListener("pointercancel",off);pj.addEventListener("lostpointercapture",off);pj.addEventListener("contextmenu",e=>e.preventDefault())}
 // Let's go in the overview: a route not started yet (planned on the map or here) starts at its start; one you were driving, where you are
-$("go").onclick=()=>{if(mode==="overview"){if(!fly&&!trans){if(route&&route.plan&&route.pending&&route.from&&route.from.w&&(route.from.w!==WKEY||Math.hypot(route.from.x-me.x,route.from.z-me.z)>3)){mapGo("drive");return}if(camMode==="top")setCam("chase");flyTo("drive",2.4)}}else setOpts(false)};
+$("go").onclick=()=>{if(mode==="overview"){if(!fly&&!trans){if(route&&route.plan&&route.pending&&route.from&&route.from.w&&(route.from.w!==WKEY||Math.hypot(route.from.x-me.x,route.from.z-me.z)>3)){mapGo("drive");return}flyTo("drive",2.4)}}else setOpts(false)};
 $("bOver").onclick=()=>{if(!fly&&!trans)flyTo("overview")};
 $("bUp").onclick=()=>{if(!fly&&!trans)goCampus()};
-$("bSwap").onclick=()=>{if(!fly&&!trans)flyTo(mode==="walk"?"drive":"walk",1.1)};
 $("bCam").onclick=cycleCam;
 $("bar").addEventListener("click",e=>{const b=e.target.closest("button");if(b&&e.detail>0&&document.activeElement===b)b.blur()});
 $("bRun").onclick=()=>{if(run)runCancel("Coffee run cancelled");else runStart()};
@@ -277,7 +285,7 @@ function whereGo(it,msg){
   wq.value="";renderWhere([]);wq.blur();setOpts(false);
   const m=mode==="walk"?"walk":"drive";
   if(it.kind==="floor"||it.kind==="outside"){if(it.w===WKEY){if(mode==="overview")flyTo("drive",1.6);toast("You're already here")}else jumpTo(it.w,m);return}
-  if(mode==="overview"){if(camMode==="top")setCam("chase");flyTo("drive",1.8)}
+  if(mode==="overview")flyTo("drive",1.8)
   const ok=routeTo(it,!!msg);if(msg)toast(ok?msg:`Couldn't find a way to ${it.name} from here. Try Surprise me again.`);
 }
 // somewhere you haven't asked for: mostly a coworker's desk, sometimes a room or amenity; never right where you are
@@ -348,7 +356,7 @@ function pMeUI(it){const cs=deskClaimState(it);$("pMe").hidden=!cs||cs==="taken"
 $("pMe").onclick=()=>{const it=picked;if(!it)return;const claim=deskClaimState(it)!=="mine";if(innerWidth<=760)closeFind();openMe(it,claim)};
 $("pRoute").onclick=()=>{const it=picked;if(!it)return;
   if(mode==="walk"&&it.w===WKEY){setTarget(it);tour={t:0,dur:Math.min(3.2,1+Math.hypot(it.x-walker.x,it.z-walker.z)/18),from:{x:walker.x,z:walker.z,yaw:walker.yaw,pitch:walker.pitch},to:{x:it.x,z:it.z,yaw:walker.yaw+angDiff(walker.yaw,it.a||0),pitch:-.32}};if(innerWidth<=760)closeFind();return}
-  if(routeTo(it)){if(mode==="overview"){ovFrameRoute();toast("Route ready. Press Let's go to drive it, or G for the steps on the map.")}if(innerWidth<=760||mode!=="overview")closeFind()}};
+  if(routeTo(it)){closeFind();if(mode==="overview")rvOpen()}};
 $("pRace").onclick=()=>{const it=picked;if(!it)return;closeFind();startRace(it)};
 $("pView").onclick=()=>{const it=picked;if(!it)return;closeFind();if(it.w!==WKEY)goFloor(it.w,it).then(()=>{if(mode!=="overview")flyTo("overview")});else{if(mode!=="overview")flyTo("overview");setTarget(it);routeVisuals(true);ov.tx=it.x*.5;ov.tz=it.z*.5}};
 $("rand").onclick=()=>{const ppl=buildIndex().filter(x=>x.kind==="desk");if(!ppl.length)return;const local=ppl.filter(x=>x.w===WKEY),pool_=local.length&&Math.random()<.6?local:ppl;showPick(pool_[Math.floor(Math.random()*pool_.length)])};
@@ -1295,7 +1303,7 @@ function frame(now){
   fxFrame(dt);popsFrame(dt);
   if(beacon.visible){const s=1+Math.sin(now/300)*.12;beacon.userData.ring.scale.set(s,s,s);beamM.opacity=.25+Math.sin(now/300)*.1}
   if(S.scan)lineMats.forEach(m=>m.opacity=.82+Math.random()*.16);
-  if(mode==="drive"&&camMode==="top")placeTag(meTag,me.x,me.y+.3,me.z-.5);else placeTag(meTag,me.x,me.y+tagH(me.kind),me.z);if(meTag)meTag.visible=!(mode==="drive"&&!fly&&(camMode==="chase"||camMode==="bumper"));
+  if(mode==="drive"&&camMode==="top")placeTag(meTag,me.x,me.y+.3,me.z-.5);else placeTag(meTag,me.x,me.y+tagH(me.kind),me.z);if(meTag)meTag.visible=!(mode==="drive"&&!fly&&camMode!=="top");
   placeTag(botTag,bot.x,bot.y+.36,bot.z);if(botTag)botTag.visible=BOTPATH.length>0;
   if(joinable&&now>joinable.until)joinable=null;
   lblAcc+=dt;if(lblAcc>.2){lblAcc=0;updateLabels()}
