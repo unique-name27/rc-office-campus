@@ -1,8 +1,10 @@
 """Build the game page from src/shell.html + src/js/*.js.
 
-usage: python -I build.py [out.html] [--test] [--standalone] [--inline-bakes]
+usage: python -I build.py [out.html] [--test] [--standalone] [--artifact] [--inline-bakes]
   --test          adds a viewport meta (the artifact platform adds one on publish) and exposes window.__rc for browser checks
   --standalone    the public page (GitHub Pages): a full document with its own title
+  --artifact      the private claude.ai page: a full document in the skeleton the artifact platform gives a page, with the
+                  search description it asks for (publish it as index.html with the src/assets/bake/ files beside it)
   --inline-bakes  puts the baked-light images in the page as data URLs (about 1.3 MB more). Without it the page loads each
                   world's two images from src/assets/bake/ beside it when the world is entered, so publish that folder
                   with the page (GitHub Pages serves it from the repo; the artifact needs it in its files).
@@ -57,6 +59,17 @@ window.__rc={get me(){return me},get bot(){return bot},get WKEY(){return WKEY},g
 """
 
 
+# the skeleton claude.ai gives a published page (kept the same as before, so the page renders the same) and its search text
+ARTIFACT_HEAD = ('<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
+                 '<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}'
+                 'html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}'
+                 'img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>\n')
+SEARCH = ("A 3D office campus that opens on a floor map with step-by-step directions to any coworker, team or room, including "
+          "elevator rides between floors. You can also drive an RC car or play a dog or a cat through the floors and around the "
+          "buildings, race to desks, do coffee runs and collect coins. Bright toy-like low-poly look; like an indoor wayfinding "
+          "map crossed with a small driving game.")
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     test = "--test" in sys.argv
@@ -82,7 +95,10 @@ def main():
     if "--standalone" in sys.argv:
         html = html.replace("<title>RC Office Campus</title>",
                             '<title>RC Office Campus</title>\n<meta name="description" content="A two-building office campus: open the floor map for step-by-step directions to any coworker or room, then drive the route as an RC car, a dog or a cat.">', 1)
-    if test or "--standalone" in sys.argv:
+    if "--artifact" in sys.argv:
+        html = html.replace("<title>RC Office Campus</title>", '<title>RC Office Campus</title>\n<meta name="claude:search" content="' + SEARCH + '">', 1)
+        html = ARTIFACT_HEAD + html.rstrip() + "\n</body></html>\n"
+    elif test or "--standalone" in sys.argv:
         # a full document for local servers / GitHub Pages (the artifact platform adds this skeleton itself)
         html = ('<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n'
                 '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n') + html + "</html>\n"
