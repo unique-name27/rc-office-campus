@@ -37,7 +37,7 @@ window.__rcFail=function(){if(window.__rcLoaded)return;var f=document.getElement
 
 TEST_HOOK = """
 window.__rc={get me(){return me},get bot(){return bot},get WKEY(){return WKEY},get WM(){return WM},get DATA(){return DATA},get mode(){return mode},get route(){return route},get race(){return race},get run(){return run},
-  enterWorld,goWorld,goFloor,goCampus,routeTo,startRace,runStart,applyStyle,setCam,buildIndex,modelFor,floorKeys,ride,flyTo,spawnNear,openEditor,openSetup,
+  enterWorld,goWorld,goFloor,goCampus,routeTo,startRace,runStart,setCam,buildIndex,modelFor,floorKeys,ride,flyTo,spawnNear,openEditor,openSetup,
   readImportText:(name,text)=>readImport(new File([text],name,{type:"text/csv"})),
   snap:()=>{fly=null;document.body.dataset.fly="0";poseFor(mode,camPos,camLook);camera.position.copy(camPos);camera.lookAt(camLook);camera.updateProjectionMatrix();renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera)},
   snapFx:()=>{fly=null;document.body.dataset.fly="0";poseFor(mode,camPos,camLook);camera.position.copy(camPos);camera.lookAt(camLook);camera.updateProjectionMatrix();renderer.shadowMap.needsUpdate=true;HD.render(1/60)},HD,makeAvatar,dropVis,syncCar,skillFx,woofAt,get chairsList(){return chairs},get root(){return root},
@@ -47,13 +47,13 @@ window.__rc={get me(){return me},get bot(){return bot},get WKEY(){return WKEY},g
     finally{AC=sv.AC;bus=sv.bus;noiseBuf=sv.noiseBuf;brownBuf=sv.brownBuf;muted=sv.muted}
     const d=(await off.startRendering()).getChannelData(0);let pk=0,ss=0,last=0;for(let i=0;i<d.length;i++){const a=Math.abs(d[i]);if(a>pk)pk=a;ss+=d[i]*d[i];if(a>.001)last=i}
     const db=x=>x>0?(20*Math.log10(x)).toFixed(1):"-inf";return{peakDb:db(pk),rmsDb:db(Math.sqrt(ss/Math.max(1,last))),ms:Math.round(last/sr*1000)}},
-  get renderer(){return renderer},get scene(){return scene},get camera(){return camera},ST,get elevAt(){return elevAt},get remotes(){return remotes},syncPeers,walker,get chairs(){return chairs},carStep,groundY,roomFor,onPlat,setAvatar,LAYOUT,CAMPUS,NAV,IMPORT,EDITOR,PEOPLE,
+  get renderer(){return renderer},get scene(){return scene},get camera(){return camera},ST,get elevAt(){return elevAt},get remotes(){return remotes},syncPeers,get chairs(){return chairs},carStep,groundY,roomFor,onPlat,setAvatar,LAYOUT,CAMPUS,NAV,IMPORT,EDITOR,PEOPLE,
   get FIG(){return FIG},get FIGP(){return FIGP},get figG(){return figG},get LOOKS(){return LOOKS},get lookStatus(){return lookStatus},get lookDocs(){return lookDocs},get myDesk(){return myDesk},get myId(){return myId},
   recomputeLooks,rebuildFigures,figFrame,openMe,closeMe,deskClaimState,showPick,tidyChairs,chairsStep,PHYS,PROPS,spotFree,get cells(){return cells},get RAMPS(){return RAMPS},
   get SND(){return SND},get motor(){return motor},get eng(){return eng},get master(){return master},get AC(){return AC},BAKE,
-  get fun(){return fun},get power(){return power},get coinTotal(){return coinTotal},funWorld,funPower,funFrame,FUN,whereGo,whereSearch,surprise,get SUGG(){return SUGG},openSuggest,sendSuggestion,reviewSuggestion,dropSuggestion,get canSetup(){return canSetup},get db(){return db},get myPeer(){return myPeer},set myPeer(v){myPeer=v},
+  get fun(){return fun},get power(){return power},get coinTotal(){return coinTotal},funWorld,funPower,funFrame,FUN,whereGo,whereSearch,surprise,get SUGG(){return SUGG},openSuggest,sendSuggestion,reviewSuggestion,dropSuggestion,get canSetup(){return canSetup},get db(){return db},
   GUIDE,openMap,closeMap,mapGo,mapPick,mapSee3D,mapShowLeg,mapStepFocus,mapTap,mapHitTest,mapFromObj,ovFrameRoute,clearRoute,introDrive,navWorld,get mapOpen(){return mapOpen},get mapSt(){return mapSt},get MAPV(){return MAPV},get ribMesh(){return ribMesh},get ov(){return ov},
-  rvOpen,rvClose,rvStep,rvStepBy,rvTag,rvShowLeg,tagActAt,ovPan,cycleCam,readDrive,get rv(){return rv},get camMode(){return camMode},get ribT(){return ribT},get stepTag(){return stepTag},get vShiftY(){return vShiftY}};
+  rvOpen,rvClose,rvStep,rvStepBy,rvTag,rvShowLeg,tagActAt,ovPan,cycleCam,readDrive,get rv(){return rv},get camMode(){return camMode},get ribT(){return ribT},get stepTag(){return stepTag},get vShiftY(){return vShiftY},camGuard,camOccList,get camPos(){return camPos}};
 """
 
 
@@ -80,7 +80,7 @@ def main():
     html = (shell.rstrip() + "\n\n" + pre + FAILSAFE + "\n" + IMPORTMAP + '\n<script type="module" onerror="window.__rcFail()">\n' + IMPORTS
             + "\n(function(){\n\"use strict\";\n" + body + "\n})();\n</script>\n")
     if "--standalone" in sys.argv:
-        html = html.replace("<title>Floor 4 Walkthrough</title>",
+        html = html.replace("<title>RC Office Campus</title>",
                             '<title>RC Office Campus</title>\n<meta name="description" content="A two-building office campus: open the floor map for step-by-step directions to any coworker or room, then drive the route as an RC car, a dog or a cat.">', 1)
     if test or "--standalone" in sys.argv:
         # a full document for local servers / GitHub Pages (the artifact platform adds this skeleton itself)

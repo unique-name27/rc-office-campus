@@ -12,11 +12,11 @@ Find anyone or any room on a two-building, eight-floor office campus in San Jose
 - **In the driver's seat.** In 3D you drive on the floor you last visited (Building 1's lobby the first time), with a small card beside you: pick the car, the dog or the cat (and its color), then type where you want to go: a coworker, a team, a room, a floor or "outside". Pick one and you're taken there (a floor through the fade, a person or room by a route to follow). **Surprise me** picks somewhere for you, usually a coworker's desk. Esc hides or shows the card; on a phone, **Keep driving** closes it.
 - **Campus overview.** Two buildings, four floors each (O). Click a building to open a floor, or drive in through a front door.
 - **Floors arranged by team.** Each team sits the way it really works: open benches, cubicles, private offices (finance, legal), lab benches with racks, scopes and test chambers (validation, characterization, failure analysis), or hot desks.
-- **Routes.** Search anyone or any room. On the map you get the steps; in 3D, chevrons on the floor lead you there, including elevator rides and walking between buildings, and the status bar says the next step ("Turn right in the Digital Design area · 12 m"). Screen readers hear each new step.
+- **Routes.** Search anyone or any room. On the map you get the steps; in 3D, chevrons on the floor lead you there, including elevator rides and the way between buildings, and the status bar says the next step ("Turn right in the Digital Design area · 12 m"). Screen readers hear each new step.
 - **Races.** "Race there" sets up gates from a standard start to any desk or room. There's also a coffee run on every floor: kitchen, then five desks.
 - **One look, built for speed.** Realistic materials in soft daylight (Kenney furniture and lab gear made in Blender), drawn without post-processing so it stays smooth on laptops and phones. A device that still can't keep up drops to a lower resolution by itself. On a laptop with two graphics chips, the page asks the browser for the faster one.
-- **Baked light and Blender materials in Studio.** On the sample floors and the campus, Studio uses light baked in Blender: light bouncing off the walls, soft shadows and ambient occlusion, and it is lighter on the graphics card: less time per frame than realtime light. Floors, carpet, desks and metal use textures made in Blender. A floor whose layout you change switches back to realtime light by itself. The light images (about 90 to 150 KB a floor) are not part of the page: the floor you start on loads its own, the rest download in the background afterwards, and changing floors waits behind the fade until the new floor's light is on. How to re-bake: `src/tools/bake/README.md`.
-- **Fewer draws.** Each model's plain parts are drawn as one piece with the same look, so a lab floor full of Blender-made instruments takes about a third fewer draw calls. On floors without baked light, the sun's shadows are drawn at most once a frame (the ambient-occlusion pass used to draw them a second time), and not at all while nothing near you moves.
+- **Baked light and Blender materials.** On the sample floors and the campus the light is baked in Blender: light bouncing off the walls, soft shadows and ambient occlusion, and it is lighter on the graphics card: less time per frame than realtime light. Floors, carpet, desks and metal use textures made in Blender. A floor whose layout you change switches back to realtime light by itself. The light images (about 90 to 150 KB a floor) are not part of the page: the floor you start on loads its own, the rest download in the background afterwards, and changing floors waits behind the fade until the new floor's light is on. How to re-bake: `src/tools/bake/README.md`.
+- **Fewer draws.** Each model's plain parts are drawn as one piece with the same look, so a lab floor full of Blender-made instruments takes about a third fewer draw calls. On floors without baked light, the sun's shadows are drawn at most once a frame, and not at all while nothing near you moves.
 - **Play as a car, a dog or a cat.** All three are modeled in Blender from code (`src/blender/avatars.py`). Everyone can jump, and P switches between them. Each has a special skill:
   - **Car: charged drift.** Hold Space through a turn: blue sparks mean a turbo is ready (let go for a burst); keep holding and at orange the big turbo fires by itself. Shift boosts.
   - **Dog: big woof.** H barks and pushes nearby chairs (with whoever sits on them) and the Mailbot out of the way.
@@ -61,7 +61,7 @@ On the map: / search · [ and ] the route's previous and next floor · + − and
 
 ## Loading real seating (team version)
 
-1. Export your seating list as CSV: one row per person with name, team, building, floor and desk. Common HR and facilities export headers are recognized. Only name, team, title and desk are kept; every other column is ignored.
+1. Export your seating list as CSV: one row per person with name, team, building, floor and desk. Common HR and facilities export headers are recognized. Only name, team, title and desk (plus the desk's X/Y position and rotation, if present) are kept; building and floor place each person; every other column is ignored.
 2. In **Set up**, drop the file in. You'll see who's new, who moved and who left before anything is saved.
 3. Floors you haven't drawn get laid out automatically, with each team's area sized to its headcount.
 4. To match the real building, open a floor and load its plan. Set the scale with two points of known distance, then trace rooms and team areas. If your export has desk coordinates, use **Place desks from your facilities file**.
@@ -85,6 +85,7 @@ node src/tests/campus.test.js
 node src/tests/editor.test.js
 node src/tests/people.test.js
 node src/tests/skills.test.js
+node src/tests/camera.test.js
 node src/tests/fun.test.js
 node src/tests/props.test.js
 node src/tests/integration.test.js

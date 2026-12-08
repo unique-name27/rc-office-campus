@@ -1,5 +1,5 @@
 /* ===================== game part 3: play (cars, modes, camera, input, worlds, elevator, doors, routes, races, coffee) ===================== */
-function newCar(x,z,h,paint,kind){return{kind:kind||"car",jumpReq:false,jumpCd:0,phase:0,x,z,y:0,vy:0,h,camH:h,vx:0,vz:0,vF:0,lat:0,air:false,pitch:0,roll:0,steer:0,thr:0,boost:1,boosting:false,drift:false,driftDir:0,driftT:0,gPrev:0,squash:0,paint,vis:null,cup:false,sk:[null,null],stuck:0,rev:0,wi:0,lastHit:0,airT:0,
+function newCar(x,z,h,paint,kind){return{kind:kind||"car",jumpReq:false,jumpCd:0,phase:0,x,z,y:0,vy:0,h,camH:h,vx:0,vz:0,vF:0,lat:0,air:false,pitch:0,roll:0,steer:0,thr:0,boost:1,boosting:false,drift:false,driftDir:0,driftT:0,gPrev:0,squash:0,paint,vis:null,cup:false,sk:[null,null],stuck:0,rev:0,wi:0,airT:0,
   // skills: car drift charge (tier) and turbo; boost lockout; jump buffer; cat air jumps and flip; dog woof; sx counts skill events for presence,
   // skEv names the last one ("t1"/"t2"/"j"/"w", sent as "sk"). Not c.sk: that is the two wheels' last skid-mark points, and a string there
   // made every later frame throw (the game froze after the first turbo, double jump or woof)
@@ -12,7 +12,7 @@ const bot=newCar(0,0,0,"#22B8CF");bot.name="Mailbot";
 let BOTPATH=[[0,0]];
 function spawn(c,x,z,h){c.x=x;c.z=z;c.h=c.camH=h;c.vx=c.vz=c.vF=c.vy=c.lat=0;c.hop=false;c.jumpReq=false;c.y=groundY(x,z);c.gPrev=c.y;c.air=false;c.drift=false;c.boost=1;c.sk=[null,null];c.pitch=c.roll=0;
   c.driftT=0;c.driftTier=0;c.driftCd=0;c.turboT=0;c.turboPend=0;c.boostLock=false;c.jumpBuf=0;c.jumpCd=0;c.airJumps=0;c.bonk=false;c.flipT=0;c.woofReq=false;c.woofCd=0;c.woofT=0;c.squash=0;c.airT=0}
-const G=12,CRAD=.155,AX=.13,IDLE={thr:0,steer:0,boost:false,drift:false,park:true};
+const G=12,IDLE={thr:0,steer:0,boost:false,drift:false,park:true};
 // handling per avatar: top speed, boost speed, acceleration, turn rate, side grip, reverse speed, jump speed (m/s), body radius
 const AVP={car:{max:7.2,bmax:11.5,acc:11,bacc:20,turn:3.3,grip:13,rev:3.2,jump:3.4,drift:true,r:.155,ax:.13},
   dog:{max:6.2,bmax:9.2,acc:15,bacc:22,turn:4.4,grip:22,rev:2.2,jump:3.8,drift:false,r:.15,ax:.12},
@@ -45,7 +45,7 @@ function carStep(c,ctl,dt,isMe){
   if(c.kind==="cat"&&ctl.jumpHeld&&!ground&&c.hop&&!c.bonk&&c.airJumps<1&&c.vy<=.5&&!ctl.park)vF=airJump(c,P,vF,isMe);
   if(c.jumpBuf>0&&ground&&c.jumpCd<=0&&!ctl.park){c.jumpBuf=0;c.bonk=false;const jv=jumpV(c,P);c.vy=Math.max(jv,Math.max(c.vy,0)+jv*.6);c.hop=true;c.y+=.01;c.air=true;ground=false;c.jumpCd=.3;c.squash=.4;if(isMe){SFX.jump(c.kind);for(let k=0;k<3;k++)puff(c.x+(Math.random()-.5)*.2,.03,c.z+(Math.random()-.5)*.2,smokeCol(c))}}
   // the dog's big woof: pushes chairs (and the Mailbot) away; at most once every 1.5 s
-  if(c.woofReq){c.woofReq=false;if(c.kind==="dog"&&c.woofCd<=0&&!ctl.park){c.woofCd=1.5;woofAt(c.x,c.z,c);if(isMe){c.sx++;c.skEv="w";presDirty=true;skillFx(c,"woof",1)}}}
+  if(c.woofReq){c.woofReq=false;if(c.kind==="dog"&&c.woofCd<=0&&!ctl.park){c.woofCd=1.5;woofAt(c.x,c.z,c);if(isMe){c.sx++;c.skEv="w";skillFx(c,"woof",1)}}}
   // a turbo earned in the air (drift released mid-jump) pays out on landing
   if(c.turboPend&&ground){vF=payTurbo(c,c.turboPend,vF,P,isMe);c.turboPend=0}
   // boost: an empty meter locks until it has refilled to a quarter (no flicker while Shift stays held)
@@ -141,7 +141,7 @@ function carStep(c,ctl,dt,isMe){
   if(hit>1.4){if(isMe){SFX.bump(hit);if(c.kind==="car"&&hit>3)SFX.crash(hit);shake=Math.max(shake,Math.min(.8,hit*.09))}if(hit>2.2)for(let k=0;k<Math.min(14,hit*2);k++)spark(hx,c.y+.08,hz,"#FFD27A",hit*.5)}
   if(hit>2.2)FX.crash(hx,hz,hit,c,isMe); // pre-recorded physics moments (game-2d-fx.js)
 }
-function smokeCol(c){const s=S.smoke[0];return s==="paint"?bright(c.paint):s}
+function smokeCol(){return S.smoke[0]}
 function chairsStep(dt){
   for(const ch of dirtyChairs){
     if(!ch.awake){dirtyChairs.delete(ch);continue}
@@ -149,7 +149,7 @@ function chairsStep(dt){
     ch.x+=ch.vx*dt;ch.z+=ch.vz*dt;ch.a+=ch.va*dt;
     const f=Math.exp(-2.6*dt);ch.vx*=f;ch.vz*=f;ch.va*=Math.exp(-3*dt);
     for(let it=0;it<2;it++){const list=query(ch.x,ch.z,CHR+.05,2);for(let q=0;q<list.length;q++){if(circleVs(list[q],ch.x,ch.z,CHR)){ch.x+=HIT.nx*HIT.pen;ch.z+=HIT.nz*HIT.pen;const vn=ch.vx*HIT.nx+ch.vz*HIT.nz;if(vn<0){ch.vx-=1.4*vn*HIT.nx;ch.vz-=1.4*vn*HIT.nz}}}
-      // desk and table tops (walker-only blocks): a chair may tuck in a little but not slide through
+      // desk and table tops (blocks for people on foot only): a chair may tuck in a little but not slide through
       const l4=query(ch.x,ch.z,CHR+.05,4);for(let q=0;q<l4.length;q++){const c=l4[q];if(!c.b||c.tall||(c.m&3))continue;_CB.x0=c.x0+.3;_CB.x1=c.x1-.3;_CB.z0=c.z0+.3;_CB.z1=c.z1-.3;if(_CB.x1<=_CB.x0||_CB.z1<=_CB.z0)continue;
         if(circleVs(_CB,ch.x,ch.z,CHR)){ch.x+=HIT.nx*HIT.pen;ch.z+=HIT.nz*HIT.pen;const vn=ch.vx*HIT.nx+ch.vz*HIT.nz;if(vn<0){ch.vx-=1.4*vn*HIT.nx;ch.vz-=1.4*vn*HIT.nz}}}}
     for(const o of chairsNear(ch.x,ch.z,.6)){if(o===ch)continue;const dx=ch.x-o.x,dz=ch.z-o.z,d2=dx*dx+dz*dz;if(d2>=4*CHR*CHR)continue;const d=Math.sqrt(d2)||1e-4,nx=dx/d,nz=dz/d,pen=2*CHR-d;ch.x+=nx*pen*.5;ch.z+=nz*pen*.5;o.x-=nx*pen*.5;o.z-=nz*pen*.5;const vn=(ch.vx-o.vx)*nx+(ch.vz-o.vz)*nz;if(vn<0){const j=-vn*.6;ch.vx+=j*nx;ch.vz+=j*nz;o.vx-=j*nx;o.vz-=j*nz}o.awake=true;dirtyChairs.add(o);chairCell(o)}
@@ -164,14 +164,14 @@ const _CB={b:1,x0:0,x1:0,z0:0,z1:0};
 function airJump(c,P,vF,isMe){
   c.airJumps++;c.vy=Math.sqrt(Math.max(c.vy,0)**2+2*gravOf(c)*.75);c.hop=true;c.squash=.25;
   if(vF<P.max){const fx_=-Math.sin(c.h),fz_=-Math.cos(c.h),add=Math.min(P.max,vF+1.2)-vF;c.vx+=fx_*add;c.vz+=fz_*add;vF+=add}
-  if(isMe){c.sx++;c.skEv="j";presDirty=true;skillFx(c,"jump2",1)}
+  if(isMe){c.sx++;c.skEv="j";skillFx(c,"jump2",1)}
   return vF;
 }
 // a drift turbo: tier 1 = +2.6 m/s for .4 s, tier 2 = +4 m/s for .7 s (never past 13 m/s), and some boost back
 function payTurbo(c,tier,vF,P,isMe){
   if(vF<=0)return vF;
   vF=Math.min(P.bmax+1.5,vF+(tier===2?4:2.6));c.boost=Math.min(1,c.boost+(tier===2?.25:.15));c.turboT=Math.max(c.turboT,tier===2?.7:.4);
-  if(isMe){c.sx++;c.sl=tier;c.skEv="t"+tier;presDirty=true;skillFx(c,"turbo",1,tier)}
+  if(isMe){c.sx++;c.sl=tier;c.skEv="t"+tier;skillFx(c,"turbo",1,tier)}
   return vF;
 }
 // chairs within 2.4 m slide away (the nearer, the faster) and spin; the Mailbot backs off
@@ -219,22 +219,24 @@ function syncCar(c,dt,remote){
   }
   c.squash=Math.max(0,c.squash-dt*4);
   v.tilt.rotation.set(c.pitch,0,c.roll);v.tilt.position.y=-c.squash*.025;
-  if(v.legs){animateAnimal(c,v,dt);skillPose(c,v,dt);if(v.under)v.under.rotation.x=c.pitch;v.cup.visible=!!c.cup;return}
+  if(v.legs){animateAnimal(c,v,dt);skillPose(c,v,dt);underFx(c,v,remote);v.cup.visible=!!c.cup;return}
   v.wheels.forEach(w=>{w.sp.rotation.x-=c.vF/.055*dt;if(w.f)w.pv.rotation.y=c.drift?-c.driftDir*.32:c.steer*.42});
   v.ap.rotation.z=Math.sin(T*9)*.05*Math.min(1,sp/3)-c.steer*.06;v.ap.rotation.x=clamp(c.thr*-.12,-.2,.2);
-  if(v.under&&S.glow){v.under.material.opacity=.65+Math.sin(T*4+c.x)*.15}
-  if(v.under)v.under.rotation.x=c.pitch;
+  underFx(c,v,remote);
   const flame=c.boosting||c.turboT>0;v.flame.visible=flame;if(flame){const f=(c.turboT>0?1.1:.8)+Math.random()*.5;v.flame.scale.set(1,1,f)}
   v.cup.visible=!!c.cup;
   const skid=!c.air&&(c.drift||Math.abs(c.lat)>1.8||(c.thr<0&&c.vF>3));
   [-.128,.128].forEach((lx,k)=>{
     const [wx,wz]=wheelPos(c,lx,.14);
-    if(skid){const y=groundY(wx,wz)+.005,l=c.sk[k];if(l&&Math.hypot(wx-l[0],wz-l[1])>.05){skidSeg(l[0],l[1],l[2],wx,wz,y,S.skid[0]==="paint"?bright(c.paint):S.skid[0]);c.sk[k]=[wx,wz,y]}else if(!l)c.sk[k]=[wx,wz,y];if(Math.random()<dt*14)puff(wx,.04,wz,smokeCol(c))}
+    if(skid){const y=groundY(wx,wz)+.005,l=c.sk[k];if(l&&Math.hypot(wx-l[0],wz-l[1])>.05){skidSeg(l[0],l[1],l[2],wx,wz,y,S.skid[0]);c.sk[k]=[wx,wz,y]}else if(!l)c.sk[k]=[wx,wz,y];if(Math.random()<dt*14)puff(wx,.04,wz,smokeCol(c))}
     else c.sk[k]=null;
   });
   // drift charge sparks: blue once a turbo is earned, orange just before the big one fires
   if(c.drift&&c.driftTier>0&&Math.random()<dt*(c.driftT>1.1?32:20)){const [wx,wz]=wheelPos(c,c.driftDir*.13,.14);spark(wx,c.y+.03,wz,c.driftT>1.1?"#FFA43C":"#5BC0FF",.8)}
 }
+// the contact blob (on a baked world the avatar's only shadow) stays on the ground under a jump, fainter the higher you are:
+// it shows where you'll land. Remote players have no gPrev of their own, so theirs is looked up.
+function underFx(c,v,remote){if(!v.under)return;const gy=remote?surfaceY(c,c.x,c.z,c.y):c.gPrev,h=Math.max(0,c.y-gy);v.under.position.y=.028-h;v.under.rotation.x=c.air?0:c.pitch;v.under.material.opacity=.3*Math.max(.3,1-h/2)}
 // the cat's flip turns about its middle; the dog's woof rears up on its hind legs
 function skillPose(c,v,dt){
   v.tilt.position.z=0;
@@ -242,8 +244,8 @@ function skillPose(c,v,dt){
   if(c.woofT>0){c.woofT=Math.max(0,c.woofT-dt);const k=1-c.woofT/.35,th=.35*Math.sin(Math.PI*k),zb=.15;v.tilt.rotation.x+=th;v.tilt.position.y+=zb*Math.sin(th);v.tilt.position.z+=zb*(1-Math.cos(th))}
 }
 function buildCars(){
-  me.vis=makeAvatar(me.kind,me.paint);bot.vis=makeCar(bot.paint);
-  for(const r of remotes.values()){r.car.vis=null;r.wvis=null}
+  me.vis=makeAvatar(me.kind,me.paint);bot.vis=makeAvatar("car",bot.paint);
+  for(const r of remotes.values())r.car.vis=null;
 }
 
 /* ---------- navigation helpers (NAV over every floor + the outside) ---------- */
@@ -263,13 +265,12 @@ function computeBotPath(){
 }
 
 /* ---------- camera + modes ---------- */
+// mode: "overview" (looking over the floor or campus) or "drive" (playing as your car, dog or cat)
 // camMode: "third" (up behind you) or "top" (top-down, north up); the choice is kept for next time
 let mode="overview",camMode=store.get("rc-cam")==="top"?"top":"third",fly=null,camYawOff=0,camDrag=false,topH=6.5,trans=false;
 const camPos=new V3(),camLook=new V3(),_PP=new V3(),_LL=new V3();
 const portrait=()=>innerWidth<innerHeight;
 const ov={a:portrait()?Math.PI/2+.25:.45,e:.95,zoom:1,tx:0,tz:1,lastUser:-1e9};
-const walker={x:0,z:0,yaw:0,pitch:-.05};
-let tour=null;
 // the overview camera's distance at zoom 1 (the whole floor or campus in view)
 function ovBaseD(){
   const asp=camera.aspect||1,fov=asp<1?50:42,hf=2*Math.atan(Math.tan(fov*Math.PI/360)*asp);
@@ -280,7 +281,106 @@ function ovPose(P,L){
   const camp=WKIND==="campus",d=ovBaseD()*ov.zoom;
   L.set(ov.tx,camp?6*Math.min(1,ov.zoom/.6):0,ov.tz);P.set(ov.tx+Math.sin(ov.a)*Math.cos(ov.e)*d,Math.sin(ov.e)*d,ov.tz+Math.cos(ov.a)*Math.cos(ov.e)*d);
 }
-function walkPose(P,L){const arc=tour?Math.sin(easeIO(Math.min(1,tour.t))*Math.PI)*Math.min(6,Math.hypot(tour.to.x-tour.from.x,tour.to.z-tour.from.z)*.15):0;P.set(walker.x,1.62+arc,walker.z);L.set(walker.x-Math.sin(walker.yaw)*Math.cos(walker.pitch),P.y+Math.sin(walker.pitch),walker.z-Math.cos(walker.yaw)*Math.cos(walker.pitch))}
+/* ---------- 3rd person: the camera stays in front of walls, tall furniture and buildings ---------- */
+// This world's camera obstacles {x,z,c,s (cos/sin of the turn),hx,hz (a box) or rad (a round one),r (reach),top,bot,kind}:
+//  - on a floor: the walls you see (with their heights), the solid rooms drawn as blocks (elevators, stairs, restrooms, phone
+//    rooms...), furniture 1.5 m or taller standing on the floor (racks, tall cabinets, the fridge, test chambers, elevator doors)
+//    and raised panels (screens; bot: where they start). Not shelves: open frames.
+//  - outside: the buildings (kind "b": in a door recess you are still in front of one), the canopy over each front door, the
+//    trees' crowns and trunks, and lamp posts and flag poles (kind "p": thin; they only keep the camera's own spot clear, a pole
+//    between you and the camera hides little). A crown (the Studio oak, measured in the scene: solid out to about .3 h, loose
+//    lobes to .4 h, its underside at about .41 h, its top at h) is round: the line test uses its solid core (rad), the camera's
+//    own spot its full reach (rad+out).
+// A box turned by a has its own x along (cos a, -sin a) (a mesh's rotation.y). Built once per model (WM).
+let camOccM=null,camOcc=[];
+function camOccList(){
+  if(camOccM===WM)return camOcc;camOccM=WM;camOcc=[];if(!WM)return camOcc;
+  const ok=(...v)=>v.every(Number.isFinite);
+  const box=(x,z,a,hx,hz,top,bot,kind)=>{if(!ok(x,z,a,hx,hz,top)||!(hx>0&&hz>0&&top>.9))return;camOcc.push({x,z,c:Math.cos(a),s:Math.sin(a),hx,hz,rad:0,r:Math.hypot(hx,hz),top,bot:bot>0?bot:0,kind:kind||""})};
+  const disc=(x,z,rad,top,bot,kind,out)=>{if(!ok(x,z,rad,top)||!(rad>0&&top>.9))return;out=out>0?out:0;camOcc.push({x,z,c:1,s:0,hx:rad,hz:rad,rad,r:rad+out,top,bot:bot>0?bot:0,kind:kind||"",out})};
+  if(WKIND==="campus"){
+    for(const b of WM.buildings||[]){box(b.x,b.z,0,b.w/2,b.d/2,b.h>0?b.h:FLOOR_H*(b.floors||1),0,"b");
+      // the canopy over the front door (buildCampusWorld: 5 m across, 2.6 m deep, centered .6 m in front of the facade, 3.21-3.39 m up)
+      const d=b.door;if(d&&ok(d.x,d.z)){const fa=d.a||0,fx=-Math.sin(fa),fz=-Math.cos(fa),along=Math.abs(fx)>Math.abs(fz);box(d.x-fx*.6,d.z-fz*.6,0,along?1.3:2.5,along?2.5:1.3,3.39,3.21)}}
+    for(const it of WM.items||[]){const h=+it.h;if(!(h>0))continue;
+      if(it.t==="tree"){disc(it.x,it.z,h*.33,h*1.02,h*.41,"",h*.07);disc(it.x,it.z,Math.max(.15,h*.055),h*.45)}
+      else if(it.t==="lamp"||it.t==="flag")disc(it.x,it.z,it.t==="flag"?.05:.08,h,0,"p");
+    }
+    return camOcc;
+  }
+  for(const w of WM.walls||[]){const dx=w.x2-w.x1,dz=w.z2-w.z1,l=Math.hypot(dx,dz);if(l>=.05)box((w.x1+w.x2)/2,(w.z1+w.z2)/2,Math.atan2(-dz,dx),l/2,Math.max(.03,(w.t>0?w.t:.1)/2),w.h>0?w.h:H)}
+  for(const r of WM.rooms||[])if(r.solid&&r.type!=="open")box(r.x,r.z,0,r.w/2,r.d/2,H);
+  for(const it of WM.items||[]){if(it.t==="shelf"||it.t==="booth")continue; // (a booth stands inside its solid phone room)
+    const y=+it.y||0,top=y+(+it.h||0);if(top>=1.5)box(it.x,it.z,it.a||0,(+it.w||0)/2,(+it.d||0)/2,top,y>.3?y:0)}
+  return camOcc;
+}
+// the part [SL0,SL1] of a line from (x,z) along (dx,dz), t in [0,1] (in o's own frame), inside o's footprint grown by pad;
+// false if it misses (SL0 0: it starts inside)
+let SL0=0,SL1=1;
+function camSeg(o,x,z,dx,dz,pad){
+  let t0=0,t1=1;
+  if(o.rad){const R=o.rad+pad,a=dx*dx+dz*dz,c=x*x+z*z-R*R;
+    if(a<1e-12){if(c>0)return false}
+    else{const b=2*(x*dx+z*dz),q=b*b-4*a*c;if(q<0)return false;const sq=Math.sqrt(q);t0=Math.max(0,(-b-sq)/(2*a));t1=Math.min(1,(-b+sq)/(2*a));if(t0>t1)return false}}
+  else for(let k=0;k<2;k++){const p=k?z:x,d=k?dz:dx,h=(k?o.hz:o.hx)+pad;
+    if(Math.abs(d)<1e-9){if(p<-h||p>h)return false;continue}
+    let a=(-h-p)/d,b=(h-p)/d;if(a>b){const q=a;a=b;b=q}if(a>t0)t0=a;if(b<t1)t1=b;if(t0>t1)return false}
+  SL0=t0;SL1=t1;return true;
+}
+const camInFoot=(o,x,z,pad)=>{const ax=x-o.x,az=z-o.z,lx=ax*o.c-az*o.s,lz=ax*o.s+az*o.c;return o.rad?lx*lx+lz*lz<(o.rad+pad)*(o.rad+pad):Math.abs(lx)<o.hx+pad&&Math.abs(lz)<o.hz+pad};
+const CAM_STAND=.22,CAM_NEAR=.08,CAM_POLE=.25;
+// where the line from (tx,ty,tz) along (vx,vy,vz) first goes into a raised obstacle o (its footprint grown by pad, between its
+// underside less .15 and its top): into it from below, where the line is .15 under it; from the side, CAM_STAND before it. -1: never
+// (or it starts in it); -2: your target point is up in it.
+function camRaised(o,tx,ty,tz,vx,vy,vz,len,pad){
+  const ax=tx-o.x,az=tz-o.z;
+  if(!camSeg(o,ax*o.c-az*o.s,ax*o.s+az*o.c,vx*o.c-vz*o.s,vx*o.s+vz*o.c,pad))return-1;
+  const lo=o.bot-.15,hi=o.top+.05;let a=SL0,b=SL1;const a0=SL0;
+  if(a===0&&ty>=lo)return ty<=hi?-2:-1;
+  if(Math.abs(vy)<1e-6){if(ty<lo||ty>hi)return-1}
+  else{let u=(lo-ty)/vy,v=(hi-ty)/vy;if(u>v){const q=u;u=v;v=q}if(u>a)a=u;if(v<b)b=v}
+  if(a>b||a<=0)return-1;
+  return a>a0+1e-9?a:Math.max(0,a-CAM_STAND/len);
+}
+// Keep the camera P in sight of (tx,ty,tz), your avatar. Where the line between them goes into an obstacle (below its top; a
+// raised one, a crown or a canopy, between its underside and its top), the camera moves in along the line to CAM_STAND before
+// it (into a crown from below: to where the line is .15 under it). The camera's own spot also keeps CAM_NEAR from every obstacle
+// (CAM_POLE from a pole), so the near plane never cuts one. Pulled in, it rises again straight up over that clear spot (walls and
+// furniture stand on the floor; never up into a crown or a canopy): to liftY (default .55 of its height above you), at least
+// .5 above your target point, never above P's own height. Your target point up in a crown (a cat jumping under a tree): the camera
+// stays under the crown.
+function camGuard(tx,ty,tz,P,liftY){
+  const O=camOccList();if(!O.length)return;
+  const vx=P.x-tx,vy=P.y-ty,vz=P.z-tz,len=Math.hypot(vx,vz);if(len<1e-3)return;
+  const bx0=Math.min(tx,P.x)-.4,bx1=Math.max(tx,P.x)+.4,bz0=Math.min(tz,P.z)-.4,bz1=Math.max(tz,P.z)+.4;
+  let best=1,capY=Infinity;
+  for(let i=0;i<O.length;i++){const o=O[i];
+    if(o.kind==="p"||o.x+o.r<bx0||o.x-o.r>bx1||o.z+o.r<bz0||o.z-o.r>bz1)continue;
+    if(o.bot>0){const s=camRaised(o,tx,ty,tz,vx,vy,vz,len,0);if(s===-2){if(o.bot-.15<capY)capY=o.bot-.15}else if(s>=0&&s<best)best=s;continue}
+    const ax=tx-o.x,az=tz-o.z;
+    if(!camSeg(o,ax*o.c-az*o.s,ax*o.s+az*o.c,vx*o.c-vz*o.s,vx*o.s+vz*o.c,0))continue; // the line misses it
+    const a=SL0;
+    if(a===0){if(o.kind==="b"&&ty<o.top)best=0;continue} // you're inside it: a building's door recess (the camera goes up over you); or up on top of it
+    if(ty+vy*a>=o.top+.05)continue; // the line passes over it
+    const s=Math.max(0,a-CAM_STAND/len);if(s<best)best=s;
+  }
+  // the camera's own spot: CAM_NEAR clear of anything it is not above (CAM_POLE of a pole); out of a crown's loose lobes too
+  for(let pass=0;pass<3;pass++){let moved=false;const qx=tx+vx*best,qz=tz+vz*best,qy=ty+vy*best;
+    for(let i=0;i<O.length;i++){const o=O[i],pad=o.kind==="p"?CAM_POLE:CAM_NEAR;
+      if(o.out>0&&qy>o.bot-.15&&qy<o.top+.05&&camInFoot(o,qx,qz,o.out)){const s=camRaised(o,tx,ty,tz,vx,vy,vz,len,o.out);if(s>=0&&s<best){best=s;moved=true}continue}
+      if(o.bot>0||qy>=o.top+.05||o.x+o.r+pad<qx||o.x-o.r-pad>qx||o.z+o.r+pad<qz||o.z-o.r-pad>qz||!camInFoot(o,qx,qz,pad))continue;
+      const ax=tx-o.x,az=tz-o.z;
+      if(!camSeg(o,ax*o.c-az*o.s,ax*o.s+az*o.c,vx*o.c-vz*o.s,vx*o.s+vz*o.c,pad)||SL0<=0)continue; // you're right by it (a pole): leave it
+      if(SL0<best){best=SL0;moved=true}}
+    if(!moved)break}
+  const x=tx+vx*best,z=tz+vz*best,y0=ty+vy*best;let y=P.y;
+  if(best<1){
+    y=Math.max(y0,Math.min(P.y,Math.max(liftY!=null?liftY:ty+vy*.55,ty+.5)));
+    if(y>y0)for(let i=0;i<O.length;i++){const o=O[i];if(o.bot>0&&y>o.bot-.15&&y0<o.top+.05&&camInFoot(o,x,z,(o.out||0)+CAM_NEAR))y=Math.max(y0,o.bot-.15)}
+  }
+  if(y>capY)y=capY;
+  P.x=x;P.z=z;P.y=y;
+}
 function drivePose(c,P,L){
   const h=c.camH+camYawOff,fx_=-Math.sin(h),fz_=-Math.cos(h);
   if(camMode==="top"){const lx=c.x+c.vx*.3,lz=c.z+c.vz*.3;L.set(lx,c.y*.3,lz);P.set(lx,topH,lz+topH*.03);return}
@@ -288,30 +388,28 @@ function drivePose(c,P,L){
   // the swoop in ends exactly there)
   let px=c.x-fx_*3.6,pz=c.z-fz_*3.6,py=c.y+3.4;
   if(WKIND==="floor"){px=clamp(px,-PW/2+.4,PW/2-.4);pz=clamp(pz,-PD/2+.4,PD/2-.4);py=Math.min(py,H-.15)}
-  P.set(px,py,pz);L.set(c.x+fx_*1.2,c.y,c.z+fz_*1.2);
+  P.set(px,py,pz);camGuard(c.x,c.y+.3,c.z,P);
+  // pulled in toward you by a wall, it looks less far ahead, so you stay in view instead of at the bottom edge
+  const q=Math.min(1,Math.hypot(P.x-c.x,P.z-c.z)/Math.max(.01,Math.hypot(px-c.x,pz-c.z))),ah=.4+.8*q;L.set(c.x+fx_*ah,c.y,c.z+fz_*ah);
 }
-function fovFor(m){if(m==="overview")return camera.aspect<1?50:42;if(m==="walk")return 70;return camMode==="top"?50:55}
-function poseFor(m,P,L){if(m==="overview")ovPose(P,L);else if(m==="walk")walkPose(P,L);else drivePose(me,P,L)}
+function fovFor(m){if(m==="overview")return camera.aspect<1?50:42;return camMode==="top"?50:55}
+function poseFor(m,P,L){if(m==="overview")ovPose(P,L);else drivePose(me,P,L)}
 const CAMNAMES={third:"3rd person",top:"Top-down"};
 const camName=m=>CAMNAMES[m]||CAMNAMES.third;
 function setMode(m){
   const was=mode;mode=m;document.body.dataset.mode=m;
-  $("bCam").innerHTML=camName(camMode)+' <kbd>V</kbd>';
-  if(m!=="walk"){tour=null;if(document.pointerLockElement)document.exitPointerLock()}
   if(m!=="drive"){if(run)runCancel();if(race)raceCancel();closeResult()}
   if(m!=="overview"){closeTimes();tip.hidden=true;cv.style.cursor="";rvClose(true)}
   if(was==="overview"&&m!=="overview"&&$("start").contains(document.activeElement))document.activeElement.blur(); // arrow keys steer, not a chip
   if(m==="overview")hideElev();
-  if(was==="walk"&&m!=="walk"&&innerWidth<=760)closeFind();
   setHelp();updateLookCard(true);renderStart();
 }
 function flyTo(m,dur){
   if(mapOpen)closeMap("go");
-  audio();if(m==="walk"&&mode==="drive"){const rx=Math.cos(me.h),rz=-Math.sin(me.h);walker.x=clamp(me.x+rx*.7,-PW/2+1,PW/2-1);walker.z=clamp(me.z+rz*.7,-PD/2+1,PD/2-1);walker.yaw=me.h;walker.pitch=-.15;if(walkBlocked(walker.x,walker.z)){outer:for(const r of[1.2,1.8,2.6,3.6,5])for(let a=0;a<16;a++){const x=clamp(me.x+Math.cos(a*Math.PI/8)*r,-PW/2+1,PW/2-1),z=clamp(me.z+Math.sin(a*Math.PI/8)*r,-PD/2+1,PD/2-1);if(!walkBlocked(x,z)){walker.x=x;walker.z=z;break outer}}}}
-  if(m==="drive"&&mode==="walk"){spawnNear(walker.x,walker.z,walker.yaw)}
+  audio();
   if(m==="drive")me.camH=me.h;
   fly={t:0,dur:REDUCED?.35:(dur||2.2),p0:camPos.clone(),l0:camLook.clone(),f0:camera.fov,to:m};
-  document.body.dataset.fly="1";setMode(m);if(!REDUCED&&dur!==1)SFX.whoosh();
+  document.body.dataset.fly="1";setMode(m);if(!REDUCED)SFX.whoosh();
   stopKeys();
 }
 // put the car on a free spot near (x,z)
@@ -336,21 +434,20 @@ function makeRoomFor(kind){
   if(perched){const s=WM.spawn||{x:0,z:0,a:0};spawnNear(s.x,s.z,s.a||0);return true}
   return false;
 }
-function stopKeys(){for(const k in keys)keys[k]=false;tc.gas=tc.brake=tc.boost=tc.drift=tc.jump=false;tc.joy=false;tc.jx=tc.jy=0;setKnob(0,0)}
+function stopKeys(){for(const k in keys)keys[k]=false;tc.gas=tc.brake=tc.boost=tc.drift=tc.jump=false;tc.joy=false;tc.jx=0;setKnob(0,0)}
 let shadowHS=0,camHintShown=false,vShift=0,vShiftY=0;
 function camFrame(dt,now){
   if(fly){
     fly.t+=dt/fly.dur;const t=Math.min(1,fly.t),e=easeIO(t);poseFor(fly.to,_PP,_LL);
     const p0=fly.p0,dy=_PP.y-p0.y,ey=dy<-4?Math.pow(t,2.1):dy>4?1-Math.pow(1-t,2.1):e;
     camPos.set(lerp(p0.x,_PP.x,e),lerp(p0.y,_PP.y,ey),lerp(p0.z,_PP.z,e));
+    if(fly.to==="drive"&&camMode!=="top"&&camPos.y<_PP.y+1)camGuard(me.x,me.y+.3,me.z,camPos,_PP.y); // (down at driving height, the end of a swoop in stays in front of walls too)
     camLook.lerpVectors(fly.l0,_LL,easeIO(Math.min(1,t*1.15)));
     camera.fov=lerp(fly.f0,fovFor(fly.to),e);
     if(t>=1){fly=null;document.body.dataset.fly="0";if(mode==="drive"&&!camHintShown){camHintShown=true;toast(document.body.classList.contains("touch")?"Steer with the stick, press Go to drive. "+SKILL_TOUCH[me.kind]:me.kind==="car"?"W A S D to drive · hold Space through a turn for a turbo · Shift boost · J jump":me.kind==="dog"?"W A S D to run · Space jump · Shift sprint · H big woof pushes chairs":"W A S D to run · Space jump, again (or keep holding) to double jump · Shift sprint")}}
   }else if(mode==="overview"){
     if(!REDUCED&&now-ov.lastUser>6000&&!(route&&curLeg()))ov.a+=dt*.035; // (a route stays north-up, like the map)
     ovPose(_PP,_LL);const k=1-Math.exp(-dt*6);camPos.lerp(_PP,k);camLook.lerp(_LL,k);camera.fov+=(fovFor("overview")-camera.fov)*k;
-  }else if(mode==="walk"){
-    walkPose(camPos,camLook);camera.fov+=(70-camera.fov)*Math.min(1,dt*6);
   }else{
     me.camH+=angDiff(me.camH,me.h)*Math.min(1,dt*(me.drift?3:5.5));
     if(!camDrag)camYawOff*=Math.exp(-dt*2.5);
@@ -358,6 +455,7 @@ function camFrame(dt,now){
     camPos.lerp(_PP,k);camLook.lerp(_LL,k);
     if(camMode!=="top"&&WKIND==="floor"){camPos.x=clamp(camPos.x,-PW/2+.4,PW/2-.4);camPos.z=clamp(camPos.z,-PD/2+.4,PD/2-.4)}camPos.y=Math.max(.08,camPos.y);
     if(WKIND==="floor"&&camMode!=="top")camPos.y=Math.min(camPos.y,H-.15);
+    if(camMode!=="top")camGuard(me.x,me.y+.3,me.z,camPos,_PP.y); // the camera on its way (it trails the pose) never ends up in or behind a wall; pulled in, it rises back to the pose's height, no higher
     const ft=fovFor("drive")+((me.boosting||me.turboT>0)&&camMode!=="top"&&!REDUCED?10:0);camera.fov+=(ft-camera.fov)*Math.min(1,dt*4);
   }
   camera.position.copy(camPos);
@@ -365,10 +463,10 @@ function camFrame(dt,now){
   shake=Math.max(0,shake-dt*2.5);
   camera.lookAt(camLook);
   // in the overview, center the scene in the gap between the start card (left) and the side panel (right)
-  // (the route view's card: the scene centers in the space right of it, whatever its width; on a phone it is a bottom sheet)
-  const vw=innerWidth,rvEl=rv&&vw>760?$("rv"):null,wantShift=mode==="overview"&&!fly?(rvEl?Math.round((rvEl.offsetLeft+rvEl.offsetWidth)/2):vw>900?Math.round((Math.min(430,vw-28)+14-(272+14))/2):0):0;
-  // on a phone the 3D route view's card is a sheet at the bottom: the scene moves up into the part you can see
-  const wantY=mode==="overview"&&!fly&&rv&&vw<=760?Math.round(Math.min(innerHeight*.6,$("rv").offsetHeight+14)/2):0;
+  // (the route view's card: the scene centers in the space right of it, whatever its width; on a phone held upright it is a bottom sheet)
+  const vw=innerWidth,side=vw>760||innerHeight<=520,rvEl=rv&&side?$("rv"):null,wantShift=mode==="overview"&&!fly?(rvEl?Math.round((rvEl.offsetLeft+rvEl.offsetWidth)/2):vw>900?Math.round((Math.min(430,vw-28)+14-(272+14))/2):0):0;
+  // on a phone held upright the 3D route view's card is a sheet at the bottom: the scene moves up into the part you can see
+  const wantY=mode==="overview"&&!fly&&rv&&!side?Math.round(Math.min(innerHeight*.6,$("rv").offsetHeight+14)/2):0;
   vShift+=(wantShift-vShift)*Math.min(1,dt*5);vShiftY+=(wantY-vShiftY)*Math.min(1,dt*5);
   if(Math.abs(vShift)>.5||Math.abs(vShiftY)>.5)camera.setViewOffset(vw,innerHeight,-vShift,vShiftY,vw,innerHeight);else if(camera.view&&camera.view.enabled)camera.clearViewOffset();
   camera.near=clamp(camPos.y*.015,.02,.8);camera.far=WKIND==="campus"?900:400;camera.updateProjectionMatrix();
@@ -385,7 +483,7 @@ function camFrame(dt,now){
 function enterWorld(key,at){
   const m=key==="campus"?extModel():modelFor(key);
   if(!m){toast("That floor couldn't be loaded.");return false}
-  if(run)runCancel();if(race&&race.w!==key)raceCancel();if(key!==WKEY)tour=null; // a "Walk me there" tour's points belong to the old world
+  if(run)runCancel();if(race&&race.w!==key)raceCancel();
   WKEY=key;WM=m;WKIND=key==="campus"?"campus":"floor";PW=m.w;PD=m.d;RAMPS=Array.isArray(m.ramps)?m.ramps.filter(r=>r&&isFinite(r.x)&&isFinite(r.z)&&r.len>0&&r.w>0):[];
   document.body.dataset.world=WKIND;
   loadColliders(m);initChairs(m);
@@ -394,25 +492,27 @@ function enterWorld(key,at){
   resolveTarget(); // before the build: deskColor() paints the target desk by its index in this model
   clearRoot();buildWorld();buildCars();rebuildTags();restoreCups();drawMapBase();
   const s=at||m.spawn||{x:0,z:0,a:0};
-  spawn(me,s.x,s.z,s.a||0);walker.x=s.x;walker.z=s.z;walker.yaw=s.a||0;walker.pitch=-.05;
+  spawn(me,s.x,s.z,s.a||0);
   lockPadAt(s.x,s.z);
   if(BOTPATH.length){const[bx_,bz_]=BOTPATH[0];spawn(bot,bx_,bz_,0);bot.wi=1}else spawn(bot,-1e3,-1e3,0);
   ov.tx=0;ov.tz=WKIND==="campus"?0:1;
-  updateBrand();renderStart();renderBoard();routeVisuals(true);
-  presDirty=true;
+  updateBrand();renderStart();renderBoard();routeVisuals();
   return true;
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // fade to the theme color, swap worlds, fade back in
 async function goWorld(key,o){
   o=o||{};if(trans)return false;trans=true;bootLate=false;
-  const fd=$("fade"),ft=$("fadeT");ft.innerHTML="";const big=document.createElement("div");big.textContent=o.title||floorName(key);ft.appendChild(big);if(o.sub){const sm=document.createElement("small");sm.textContent=o.sub;big.appendChild(sm)}
-  fd.dataset.on="1";await sleep(REDUCED?60:240);
-  let ok=false;try{ok=enterWorld(key,o.at)}catch(e){console.error(e)}
-  if(ok&&o.mode){fly=null;document.body.dataset.fly="0";setMode(o.mode);if(o.mode==="drive")me.camH=me.h;poseFor(o.mode,camPos,camLook);camera.fov=fovFor(o.mode)}
-  else if(ok&&!fly){camYawOff=0;me.camH=me.h;poseFor(mode,camPos,camLook)} // snap the camera to the new world instead of sliding across it
-  await Promise.race([BAKE.ready(),sleep(900)]);BAKE.reveal(); // behind the fade: the baked light switches on (and its shaders compile) before you see the floor; too late, and it waits for the next visit
-  await sleep(REDUCED?40:o.hold||160);fd.dataset.on="0";trans=false;
+  const fd=$("fade"),ft=$("fadeT");let ok=false;
+  try{ // whatever throws, the fade lifts and trans clears: else doors, elevators and Go stay dead behind a covered screen
+    ft.innerHTML="";const big=document.createElement("div");big.textContent=o.title||floorName(key);ft.appendChild(big);if(o.sub){const sm=document.createElement("small");sm.textContent=o.sub;big.appendChild(sm)}
+    fd.dataset.on="1";await sleep(REDUCED?60:240);
+    try{ok=enterWorld(key,o.at)}catch(e){console.error(e)}
+    if(ok&&o.mode){fly=null;document.body.dataset.fly="0";setMode(o.mode);if(o.mode==="drive")me.camH=me.h;poseFor(o.mode,camPos,camLook);camera.fov=fovFor(o.mode)}
+    else if(ok&&!fly){camYawOff=0;me.camH=me.h;poseFor(mode,camPos,camLook)} // snap the camera to the new world instead of sliding across it
+    await Promise.race([BAKE.ready(),sleep(900)]);BAKE.reveal(); // behind the fade: the baked light switches on (and its shaders compile) before you see the floor; too late, and it waits for the next visit
+    await sleep(REDUCED?40:o.hold||160);
+  }finally{fd.dataset.on="0";trans=false}
   stopKeys();if(mode==="drive")reassertPedals(); // a pedal held through the door keeps driving
   return ok;
 }
@@ -422,12 +522,12 @@ let elevAt=null,elevLock=null,elevDismissed=null;
 // arriving or respawning on a pad shouldn't pop the elevator panel until you've driven off it once
 function lockPadAt(x,z){if(!WM||WKIND!=="floor")return;for(const e of WM.elevators||[])if(e.pad&&Math.hypot(x-e.pad.x,z-e.pad.z)<(e.pad.r||1)+.8){elevLock=e.id;if(elevAt)hideElev()}}
 function elevFrame(){
-  if(WKIND!=="floor"||fly||trans||tour||mode==="overview"||race||run||!$("result").hidden){if(elevAt)hideElev();return}
-  const p=mode==="walk"?walker:me;let near=null;const lg=curLeg(),wantRide=lg&&lg.end.kind==="elev";
-  for(const e of WM.elevators||[]){if(!e.pad)continue;const d=Math.hypot(p.x-e.pad.x,p.z-e.pad.z),r=(e.pad.r||1)+(elevAt&&elevAt.id===e.id?.5:0);
+  if(WKIND!=="floor"||fly||trans||mode==="overview"||race||run||!$("result").hidden){if(elevAt)hideElev();return}
+  let near=null;const lg=curLeg(),wantRide=lg&&lg.end.kind==="elev";
+  for(const e of WM.elevators||[]){if(!e.pad)continue;const d=Math.hypot(me.x-e.pad.x,me.z-e.pad.z),r=(e.pad.r||1)+(elevAt&&elevAt.id===e.id?.5:0);
     if(elevDismissed===e.id){if(d>r+.8)elevDismissed=null;continue} // Esc closed it: stays closed until you leave the pad
     if(elevLock===e.id&&!wantRide){if(d>r+.8)elevLock=null;continue}if(d<r)near=e}
-  if(near&&(mode==="walk"||Math.abs(me.vF)<3.2)){if(!elevAt||elevAt.id!==near.id)showElev(near)}else if(!near&&elevAt)hideElev();
+  if(near&&Math.abs(me.vF)<3.2){if(!elevAt||elevAt.id!==near.id)showElev(near)}else if(!near&&elevAt)hideElev();
 }
 function showElev(e){
   elevAt=e;const p=CAMPUS.parseKey(WKEY),b=bldg(p.b),box=$("elevBtns");box.innerHTML="";
@@ -442,22 +542,21 @@ async function ride(f){
   if(!elevAt||trans)return;const e=elevAt,p=CAMPUS.parseKey(WKEY),key=CAMPUS.key(p.b,f);if(f===p.f)return;
   const m2=modelFor(key);if(!m2){toast("That floor isn't set up yet.");return}
   const e2=(m2.elevators||[]).find(x=>x.id===e.id)||(m2.elevators||[])[0];const at=e2&&e2.pad?{x:e2.pad.x,z:e2.pad.z,a:e2.a||0}:m2.spawn;
-  hideElev();SFX.doors();const wasMode=mode;
+  hideElev();SFX.doors();
   const ok=await goWorld(key,{at,title:`Floor ${f}`,sub:bldg(p.b).name+(f>p.f?" · going up":" · going down"),hold:REDUCED?60:380});
-  if(ok){elevLock=e2?e2.id:null;SFX.ding();if(wasMode==="walk"){walker.yaw=at.a||0}toast(`${floorName(key)}${(modelFor(key).stats&&modelFor(key).stats.occupied)?" · "+plural(modelFor(key).stats.occupied,"person","people"):""}`)}
+  if(ok){elevLock=e2?e2.id:null;SFX.ding();toast(`${floorName(key)}${(modelFor(key).stats&&modelFor(key).stats.occupied)?" · "+plural(modelFor(key).stats.occupied,"person","people"):""}`)}
 }
 /* ---------- building doors (floor 1 exit <-> campus door pads) ---------- */
 let doorLock=true;
 function doorFrame(){
   if(fly||trans||mode==="overview"||race||run)return;
-  const p=mode==="walk"?walker:me; // mid-tour the lock still clears but the door waits for the tour to end
-  if(WKIND==="floor"&&WM.exit){const ex=WM.exit,d=Math.hypot(p.x-ex.x,p.z-ex.z),r=ex.r||1.2;if(d<r){if(!doorLock&&!tour)goOutside()}else if(d>r+1)doorLock=false;return}
-  if(WKIND==="campus"){let nearAny=false;for(const b of WM.buildings||[]){const pd=b.door;if(!pd)continue;const d=Math.hypot(p.x-pd.x,p.z-pd.z),r=pd.r||1.2;if(d<r+1)nearAny=true;if(d<r&&!doorLock&&!tour){goInside(b);return}}if(!nearAny)doorLock=false}
+  if(WKIND==="floor"&&WM.exit){const ex=WM.exit,d=Math.hypot(me.x-ex.x,me.z-ex.z),r=ex.r||1.2;if(d<r){if(!doorLock)goOutside()}else if(d>r+1)doorLock=false;return}
+  if(WKIND==="campus"){let nearAny=false;for(const b of WM.buildings||[]){const pd=b.door;if(!pd)continue;const d=Math.hypot(me.x-pd.x,me.z-pd.z),r=pd.r||1.2;if(d<r+1)nearAny=true;if(d<r&&!doorLock){goInside(b);return}}if(!nearAny)doorLock=false}
 }
 async function goOutside(){
   const p=CAMPUS.parseKey(WKEY),E=extModel();if(!E)return;const eb=(E.buildings||[]).find(b=>b.id===p.b);if(!eb||!eb.door)return;
   const a=eb.door.a||0,at={x:eb.door.x-Math.sin(a)*1.7,z:eb.door.z-Math.cos(a)*1.7,a};doorLock=true;
-  const wm=mode;const ok=await goWorld("campus",{at,title:"Outside",sub:DATA.campus.name||"Campus"});if(ok){doorLock=true;if(wm==="walk")walker.yaw=a}
+  const ok=await goWorld("campus",{at,title:"Outside",sub:DATA.campus.name||"Campus"});if(ok)doorLock=true;
 }
 async function goInside(b){
   const key=CAMPUS.key(b.id,1),m=modelFor(key);if(!m){toast(b.name+" isn't set up yet.");doorLock=true;return}
@@ -468,7 +567,7 @@ async function goInside(b){
 /* ---------- routes (turn-by-turn to a person, room or amenity) ---------- */
 let route=null,target=null;
 // a destination: {w, kind, id, name, sub, x, z, a, di?}
-function curPos(){if(mode==="walk")return{w:WKEY,x:walker.x,z:walker.z};if(mode==="drive")return{w:WKEY,x:me.x,z:me.z};const s=WM.spawn||{x:0,z:0};return{w:WKEY,x:s.x,z:s.z}}
+function curPos(){if(mode==="drive")return{w:WKEY,x:me.x,z:me.z};const s=WM.spawn||{x:0,z:0};return{w:WKEY,x:s.x,z:s.z}}
 function resolveTarget(){if(!target||target.kind!=="desk"||target.w!==WKEY)return;const id=target.id.replace(/^desk:/,"");const di=(WM.desks||[]).findIndex(d=>d.id===id);target.di=di}
 function setTarget(dest){
   const old=target;target=dest||null;
@@ -481,32 +580,33 @@ function setTarget(dest){
 function routeTo(dest,quiet,from){
   setTarget(dest);
   let start=from||(mode==="overview"&&route&&route.from)||null;
-  if(!start){const p=curPos();start={w:p.w,x:p.x,z:p.z,a:mode==="drive"?me.h:mode==="walk"?walker.yaw:null,label:""}}
+  if(!start){const p=curPos();start={w:p.w,x:p.x,z:p.z,a:mode==="drive"?me.h:null,label:""}}
   let plan=null;try{plan=NAV.plan(navWorld(),start,{w:dest.w,x:dest.x,z:dest.z,name:dest.name})}catch(e){console.error(e)}
-  if(!plan||!plan.legs||!plan.legs.length){route=null;if(rv)rvClose(true);routeVisuals(true);if(!quiet)toast("Couldn't find a way to "+dest.name+" from here.");return false}
-  let guide=null;try{guide=GUIDE.build(plan,{model:k=>k==="campus"?extModel():modelFor(k),place:floorName,short:floorShort,to:dest,from:{label:start.label||"",a:isFinite(start.a)?start.a:null}})}catch(e){console.error(e)}
+  if(!plan||!plan.legs||!plan.legs.length){route=null;if(rv)rvClose(true);routeVisuals();if(!quiet)toast("Couldn't find a way to "+dest.name+" from here.");return false}
+  // the outside is "Outside" in the steps and the 3D labels, as on the map's tabs (not the campus name: you're already on it)
+  let guide=null;try{guide=GUIDE.build(plan,{model:k=>k==="campus"?extModel():modelFor(k),place:k=>k==="campus"?"Outside":floorName(k),short:floorShort,to:dest,from:{label:start.label||"",a:isFinite(start.a)?start.a:null}})}catch(e){console.error(e)}
   // pending: planned from a chosen start (the map, or in the overview) and not followed yet: Let's go starts it there
-  route={to:dest,from:start,plan,guide,li:0,hint:0,offT:0,last:performance.now(),arrived:false,said:0,pending:!!from||mode==="overview"};syncLeg();routeVisuals(true);
+  route={to:dest,from:start,plan,guide,li:0,hint:0,offT:0,last:performance.now(),arrived:false,said:0,pending:!!from||mode==="overview"};syncLeg();routeVisuals();
   if(!quiet){const fl=dest.w===WKEY?"":" · "+floorName(dest.w);toast(`Route to ${dest.name}${fl} · ${Math.round(plan.len)} m`)}
   if(rv)rvRender(); // the 3D route view lists the new steps
   return true;
 }
-function clearRoute(){route=null;rvClose(true);setTarget(null);routeVisuals(true);statusKey="";if(mode==="overview")ov.zoom=1}
+function clearRoute(){route=null;rvClose(true);setTarget(null);routeVisuals();statusKey="";if(mode==="overview")ov.zoom=1}
 function syncLeg(){if(!route)return;const L=route.plan.legs;let i=route.li;if(!L[i]||L[i].w!==WKEY){const j=L.findIndex((l,k)=>k>=Math.min(route.li,L.length-1)&&l.w===WKEY);i=j>=0?j:L.findIndex(l=>l.w===WKEY)}if(i!==route.li){route.li=i;route.hint=0}}
 function curLeg(){if(!route)return null;const l=route.plan.legs[route.li];return l&&l.w===WKEY?l:null}
 function routeNextFloor(){const l=curLeg();if(!l||l.end.kind!=="elev")return null;const p=CAMPUS.parseKey(l.end.to||"");return p?p.f:null}
 function routeFrame(dt,now){
   if(!route)return;syncLeg();const leg=curLeg();
   if(mode==="overview")return;
-  if(!leg){if(route.arrived){route=null;routeVisuals(true);return}if(now-route.last>1500){route.last=now;routeTo(route.to,true)}return} // arrived, then left (onto its door pad): done, never replanned into "Head outside"
-  const p=mode==="walk"?walker:me;let tr=null;try{tr=NAV.track(leg,p.x,p.z,route.hint)}catch(_){}
+  if(!leg){if(route.arrived){route=null;routeVisuals();return}if(now-route.last>1500){route.last=now;routeTo(route.to,true)}return} // arrived, then left (onto its door pad): done, never replanned into "Head outside"
+  let tr=null;try{tr=NAV.track(leg,me.x,me.z,route.hint)}catch(_){}
   if(!tr)return;route.hint=tr.i;route.tr=tr;route.pending=false;
   if(tr.off>2.6)route.offT+=dt;else route.offT=0;
   if(!route.arrived&&route.offT>1.1&&now-route.last>1500){route.last=now;route.offT=0;routeTo(route.to,true);return}
-  if(leg.end.kind==="dest"){const e=leg.pts[leg.pts.length-1];if(Math.hypot(p.x-e[0],p.z-e[1])<1.4&&!route.arrived){route.arrived=true;SFX.chime();pop(e[0],1,e[1],"Arrived",S.acc);toast("You've arrived: "+route.to.name);const keep=route;setTimeout(()=>{if(route===keep){route=null;routeVisuals(true)}},2500)}}
+  if(leg.end.kind==="dest"){const e=leg.pts[leg.pts.length-1];if(Math.hypot(me.x-e[0],me.z-e[1])<1.4&&!route.arrived){route.arrived=true;SFX.chime();pop(e[0],1,e[1],"Arrived",S.acc);toast("You've arrived: "+route.to.name);const keep=route;setTimeout(()=>{if(route===keep){route=null;routeVisuals()}},2500)}}
 }
 let chevOff=0;
-function routeVisuals(force){
+function routeVisuals(){
   // chevrons along the active leg, a beacon at its end; in the overview the leg as a ribbon instead (the arrows are specks there)
   const leg=race?{pts:race.pts,end:{kind:"dest"}}:curLeg();
   const rib=mode==="overview"&&!race&&!!leg&&!!leg.pts&&leg.pts.length>1;
@@ -515,7 +615,7 @@ function routeVisuals(force){
   if(!leg||!leg.pts||leg.pts.length<2){chevMesh.count=0;beacon.visible=!!(target&&target.w===WKEY&&!race);if(beacon.visible){beacon.position.set(target.x,0,target.z)}return}
   let pts=leg.pts;
   // while moving, start the arrows at your position and drop the part of the leg already behind you
-  if(!race&&mode!=="overview"&&route&&route.tr){const p=mode==="walk"?walker:me;pts=[[p.x,p.z]].concat(leg.pts.slice(Math.min(leg.pts.length-1,route.tr.i+1)))}
+  if(!race&&mode!=="overview"&&route&&route.tr){pts=[[me.x,me.z]].concat(leg.pts.slice(Math.min(leg.pts.length-1,route.tr.i+1)))}
   let smp=[];try{smp=NAV.sample(pts,1.2,chevOff%1.2)}catch(_){}
   const n=Math.min(CHEV_N,smp.length);
   for(let i=0;i<n;i++){const s=smp[i];_Q.setFromAxisAngle(YAX,s.a);const sc=WKIND==="campus"?1.6:1;_M.compose(_P.set(s.x,groundY(s.x,s.z)+.03,s.z),_Q,_S.set(sc,1,sc));chevMesh.setMatrixAt(i,_M)}
@@ -560,7 +660,7 @@ function ovFrameRoute(){
   for(const p of leg.pts)add(p[0],p[1]);if(route&&route.to&&route.to.w===WKEY)add(route.to.x,route.to.z);if(!isFinite(x0))return;
   ov.a=0;ov.e=1.3;ov.tx=(x0+x1)/2;ov.tz=(z0+z1)/2;
   ov.zoom=clamp(Math.max((x1-x0+10)/(PW||1),(z1-z0+10)/(PD||1))*1.5,.4,1.1);ov.lastUser=performance.now(); // (zoom: room for the cards at the sides)
-  routeVisuals(true);
+  routeVisuals();
 }
 
 /* ---------- coffee run (per floor: kitchen -> 5 desks) ---------- */
@@ -577,7 +677,8 @@ function runStart(){
   if(race)raceCancel();closeResult();if(power)funPowerEnd();tidyChairs();const s=WM.spawn;spawnNear(s.x,s.z,s.a||0);me.cup=false;cupsDone.length=0;cupsKey=WKEY;restoreCups();
   run={phase:"count",cd:3.4,stage:0,t:0};lastBeep=4;updateRunBtn();toast(`Grab coffee in the kitchen, then deliver it to ${ROUTE.length-1} desks`);
 }
-function runCancel(msg){if(!run)return;run=null;me.cup=false;$("count").textContent="";marker.visible=false;if(markerTag){disposeSprite(markerTag);markerTag=null;markerFor=-1}updateRunBtn();if(msg)toast(msg)}
+// (as at the finish: stopped on a door or elevator pad, you don't go through it until you've driven off it)
+function runCancel(msg){if(!run)return;run=null;doorLock=true;lockPadAt(me.x,me.z);me.cup=false;$("count").textContent="";marker.visible=false;if(markerTag){disposeSprite(markerTag);markerTag=null;markerFor=-1}updateRunBtn();if(msg)toast(msg)}
 function updateRunBtn(){$("bRun").innerHTML=(run?"Quit run":"Coffee run")+' <kbd>Enter</kbd>'}
 // cup sits on the work surface: lab bench top .90, shared table .74, desk .775 (cup is .1 tall)
 function placeCupMesh(di){const d=WM.desks[di];if(!d||!root)return;const fx_=-Math.sin(d.a||0),fz_=-Math.cos(d.a||0),rx=-fz_,rz=fx_,y=d.arr==="lab"?.95:d.arr==="hot"?.79:.83,side=Math.min(.42,(d.w||1.5)/2-.12);const m=part(cyl(.04,.035,.1,12),"cup",d.x+rx*side+fx_*.05,y,d.z+rz*side+fz_*.05);cupsMeshes.push(m)}
@@ -595,7 +696,7 @@ function runFrame(dt){
       run.stage++;if(run.stage>=ROUTE.length){runFinish();return}
     }
   }
-  if(run&&run.phase!=="done"){const s=ROUTE[run.stage];marker.visible=true;marker.position.set(s.x,0,s.z);const k=1+Math.sin(T*5)*.08;marker.userData.ring.scale.set(k,k,k);
+  if(run){const s=ROUTE[run.stage];marker.visible=true;marker.position.set(s.x,0,s.z);const k=1+Math.sin(T*5)*.08;marker.userData.ring.scale.set(k,k,k);
     if(markerFor!==run.stage){disposeSprite(markerTag);markerTag=spriteFrom(textCanvas(s.k==="pickup"?["Pick up coffee","Kitchen"]:["Deliver to "+s.name,`Desk ${s.id}`],{size:48,pad:18,stripe:S.acc}),.3,true);tags.add(markerTag);markerFor=run.stage}
     placeTag(markerTag,s.x,1.6,s.z);
   }else marker.visible=false;
@@ -621,11 +722,11 @@ async function startRace(dest,joinT0){
   else{tidyChairs();spawnNear(st.x,st.z,st.a||0)}
   const key=raceKey(dest),t0=joinT0||Date.now();
   race={key,dest,w:dest.w,pts:path.pts,len:path.len,gates,gi:0,phase:"count",cd:clamp(3.4-(Date.now()-t0)/1000,.5,3.4),t:0,t0};lastBeep=4;
-  setTarget(dest);routeVisuals(true);updateGates();presDirty=true;
+  setTarget(dest);routeVisuals();updateGates();
   toast(`Race to ${dest.name} · ${gates.length} gates · ${Math.round(path.len)} m`);
 }
 const raceKey=dest=>dest.w+">"+dest.id;
-function raceCancel(msg){if(!race)return;race=null;$("count").textContent="";gateMesh.count=0;gateNext.visible=false;setTarget(null);routeVisuals(true);presDirty=true;if(msg)toast(msg)}
+function raceCancel(msg){if(!race)return;race=null;doorLock=true;lockPadAt(me.x,me.z);$("count").textContent="";gateMesh.count=0;gateNext.visible=false;setTarget(null);routeVisuals();if(msg)toast(msg)}
 function updateGates(){
   if(!race){gateMesh.count=0;gateNext.visible=false;return}
   let n=0;for(let i=race.gi+1;i<race.gates.length&&n<GATE_N;i++){const g=race.gates[i];_Q.setFromAxisAngle(YAX,g.a);_M.compose(_P.set(g.x,1.2,g.z),_Q,ONE);gateMesh.setMatrixAt(n++,_M)}
@@ -638,7 +739,7 @@ function raceFrame(dt){
   race.t+=dt;const g=race.gates[race.gi];if(!g)return;
   const k=1+Math.sin(T*6)*.06;gateNext.scale.set(k,k,k);
   if(Math.hypot(me.x-g.x,me.z-g.z)<1.9){race.gi++;SFX.gate();pop(g.x,1.9,g.z,race.gi>=race.gates.length?"Finish":race.gi+"/"+race.gates.length,S.acc);
-    if(race.gi>=race.gates.length){const r=race,t=r.t;race=null;doorLock=true;lockPadAt(me.x,me.z);gateMesh.count=0;gateNext.visible=false;SFX.fanfare();for(let q=0;q<30;q++)spark(me.x,.3,me.z,PAINTS[q%PAINTS.length][0],3);setTarget(null);routeVisuals(true);presDirty=true;
+    if(race.gi>=race.gates.length){const r=race,t=r.t;race=null;doorLock=true;lockPadAt(me.x,me.z);gateMesh.count=0;gateNext.visible=false;SFX.fanfare();for(let q=0;q<30;q++)spark(me.x,.3,me.z,PAINTS[q%PAINTS.length][0],3);setTarget(null);routeVisuals();
       showResult(boardKey(r.key),t,"Race to "+r.dest.name+avSuffix(),()=>startRace(r.dest),"Race again");return}
     updateGates();
   }

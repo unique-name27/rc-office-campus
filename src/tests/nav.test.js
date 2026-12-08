@@ -358,8 +358,11 @@ test('plan: floor -> floor picks the elevator with the shortest TOTAL route', ()
   r = NAV.plan(W, { w: 'B1-3', x: 22, z: 0 }, { w: 'B1-4', x: 20, z: 10 });
   assert.equal(r.legs[0].end.elev, 'E-west');
   assert.equal(r.legs[0].end.label, 'Take the elevator to Floor 4');
-  // no shared elevator id -> null
-  assert.equal(NAV.plan(W, { w: 'B1-3', x: 22, z: 0 }, { w: 'B1-5', x: 20, z: 10 }), null);
+  // no shared elevator id -> arrive at the floor's first elevator, as a ride does
+  r = NAV.plan(W, { w: 'B1-3', x: 22, z: 0 }, { w: 'B1-5', x: 20, z: 10 });
+  assert.equal(r.legs.length, 2); assert.equal(r.legs[1].w, 'B1-5'); assert.equal(r.legs[0].end.elev, 'E-east');
+  const p5 = W.floors['B1-5'].elevators[0].pad;
+  assert.deepEqual(first(r.legs[1]), [p5.x, p5.z]);
 });
 
 test('plan: building -> building leg sequence, continuity and labels', () => {

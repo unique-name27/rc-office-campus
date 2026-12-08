@@ -25,7 +25,7 @@ function world(opt) {
     FX: { crash: (...a) => calls.push(['FX.crash', ...a]), land: (...a) => calls.push(['FX.land', ...a]) },
   };
   const names = Object.keys(env);
-  const api = new Function(...names, '"use strict";let presDirty=false;\n' + code + '\n;return {newCar,spawn,carStep,woofAt,IDLE,AVP,G};')(...names.map(n => env[n]));
+  const api = new Function(...names, '"use strict";\n' + code + '\n;return {newCar,spawn,carStep,woofAt,IDLE,AVP,G};')(...names.map(n => env[n]));
   return Object.assign(api, { calls, chairs, bot });
 }
 const DT = 1 / 120;

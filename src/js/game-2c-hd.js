@@ -9,7 +9,8 @@ const keep=m=>{m.userData.keep=true;return m},shared=t=>{SHARED.add(t);return t}
 
 /* ---------- procedural textures (no image downloads) ---------- */
 function canvasTex(w, h, draw, repeat, srgb = true) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  // a texture first drawn in the middle of a floor build must not shift that floor's rnd() sequence
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const s0 = seed; draw(c.getContext('2d'), w, h); seed = s0;
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (repeat) t.repeat.set(repeat[0], repeat[1]);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t;
 }
@@ -23,9 +24,11 @@ function concreteTex(w, d) {
     g.fillStyle = 'rgba(60,55,50,.18)'; g.fillRect(0, 0, W, 1.5); g.fillRect(0, 0, 1.5, H);
   }, [w / 3, d / 3]);
 }
-const carpetTex = canvasTex(256, 256, (g, W, H) => { noiseInto(g, W, H, '#FFFFFF', .09, 26000, 1.4); for (let y = 0; y < H; y += 4) { g.fillStyle = 'rgba(0,0,0,.015)'; g.fillRect(0, y, W, 1) } }, [1, 1]);
+// the canvas finishes below are only a fallback for a missing PBR set: drawn on first use, not at every page load
+const lazyTex = f => { let t = null; return () => t || (t = shared(f())) };
+const carpetTex = lazyTex(() => canvasTex(256, 256, (g, W, H) => { noiseInto(g, W, H, '#FFFFFF', .09, 26000, 1.4); for (let y = 0; y < H; y += 4) { g.fillStyle = 'rgba(0,0,0,.015)'; g.fillRect(0, y, W, 1) } }, [1, 1]));
 // lobby terrazzo: pale base with stone and a few copper chips
-const terrazzoTex = canvasTex(512, 512, (g, W, H) => { g.fillStyle = '#DCD8D1'; g.fillRect(0, 0, W, H); const cols = ['#B9B4AC', '#8D8A86', '#F3F1EC', '#A9A49C']; for (let i = 0; i < 5200; i++) { g.fillStyle = rnd() < .03 ? '#B87333' : cols[Math.floor(rnd() * cols.length)]; const r = 1 + rnd() * 2.6; g.beginPath(); g.ellipse(rnd() * W, rnd() * H, r, r * (.6 + rnd() * .5), rnd() * 3, 0, 7); g.fill() } }, [1, 1]);
+const terrazzoTex = lazyTex(() => canvasTex(512, 512, (g, W, H) => { g.fillStyle = '#DCD8D1'; g.fillRect(0, 0, W, H); const cols = ['#B9B4AC', '#8D8A86', '#F3F1EC', '#A9A49C']; for (let i = 0; i < 5200; i++) { g.fillStyle = rnd() < .03 ? '#B87333' : cols[Math.floor(rnd() * cols.length)]; const r = 1 + rnd() * 2.6; g.beginPath(); g.ellipse(rnd() * W, rnd() * H, r, r * (.6 + rnd() * .5), rnd() * 3, 0, 7); g.fill() } }, [1, 1]));
 // what the screens show: a document, code, a chip layout; scopes show waveforms
 const screenTex = kind => canvasTex(256, 160, (g, W, H) => {
   if (kind === 'doc') { g.fillStyle = '#E9EEF3'; g.fillRect(0, 0, W, H); g.fillStyle = '#C8D0D8'; g.fillRect(0, 0, W, 14); for (let y = 26; y < H - 8; y += 9) { g.fillStyle = '#9AA3AD'; g.fillRect(14, y, 40 + rnd() * 180, 4) } }
@@ -37,12 +40,11 @@ const screenTex = kind => canvasTex(256, 160, (g, W, H) => {
 const SCREEN = {};
 const screenMat = kind => SCREEN[kind] || (SCREEN[kind] = keep(new THREE.MeshStandardMaterial({ color: '#05070A', roughness: .18, emissive: '#FFFFFF', emissiveMap: shared(screenTex(kind)), emissiveIntensity: kind === 'wave' ? 1.8 : .75, envMapIntensity: .5 })));
 const UNITPLANE = new THREE.PlaneGeometry(1, 1);
-const woodTex = canvasTex(512, 512, (g, W, H) => {
+const woodTex = lazyTex(() => canvasTex(512, 512, (g, W, H) => {
   g.fillStyle = '#A88A6C'; g.fillRect(0, 0, W, H); const ph = H / 8;
   for (let r = 0; r < 8; r++) { const off = rnd() * W; g.fillStyle = `hsl(${30 + rnd() * 5},${22 + rnd() * 8}%,${50 + rnd() * 9}%)`; g.fillRect(0, r * ph, W, ph - 2); for (let k = 0; k < 40; k++) { g.strokeStyle = `rgba(70,40,15,${.05 + rnd() * .07})`; g.beginPath(); const y = r * ph + rnd() * ph; g.moveTo(0, y); g.bezierCurveTo(W * .3, y + (rnd() - .5) * 6, W * .7, y + (rnd() - .5) * 6, W, y); g.stroke() } g.fillStyle = 'rgba(40,25,10,.35)'; g.fillRect((off) % W, r * ph, 2, ph) }
-}, [1, 1]);
-const tileTex = canvasTex(256, 256, (g, W, H) => { g.fillStyle = '#ECEAE5'; g.fillRect(0, 0, W, H); const n = 4, s = W / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { g.fillStyle = `rgba(0,0,0,${rnd() * .035})`; g.fillRect(i * s + 2, j * s + 2, s - 4, s - 4) } g.strokeStyle = 'rgba(120,115,105,.55)'; g.lineWidth = 2; for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * s, 0); g.lineTo(i * s, H); g.stroke(); g.beginPath(); g.moveTo(0, i * s); g.lineTo(W, i * s); g.stroke() } }, [1, 1]);
-[carpetTex,terrazzoTex,woodTex,tileTex].forEach(t=>SHARED.add(t));
+}, [1, 1]));
+const tileTex = lazyTex(() => canvasTex(256, 256, (g, W, H) => { g.fillStyle = '#ECEAE5'; g.fillRect(0, 0, W, H); const n = 4, s = W / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { g.fillStyle = `rgba(0,0,0,${rnd() * .035})`; g.fillRect(i * s + 2, j * s + 2, s - 4, s - 4) } g.strokeStyle = 'rgba(120,115,105,.55)'; g.lineWidth = 2; for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * s, 0); g.lineTo(i * s, H); g.stroke(); g.beginPath(); g.moveTo(0, i * s); g.lineTo(W, i * s); g.stroke() } }, [1, 1]));
 
 /* ---------- Blender-made PBR sets (pbr-data.js, src/blender/pbr_textures.py); the canvas finishes above stay as the fallback ---------- */
 const pbr = (name, w, d) => typeof pbrSet === 'function' ? pbrSet(name, w, d) : null;
@@ -90,7 +92,7 @@ const M = {
   team: () => std('teamFelt', '#FFFFFF', .97),
   screenOff: () => std('screenOff', '#101215', .25, .2),
   board: () => std('board', '#FAFAF8', .2),
-  oak: () => MAT.oak || (pbr('oak') ? (MAT.oak = keep(pbrMat(pbr('oak'), 'oak', '#FFFFFF', { envMapIntensity: .4 }, .5))) : std('oak', '#D8C3A8', .5, 0, { map: woodTex })),
+  oak: () => MAT.oak || (pbr('oak') ? (MAT.oak = keep(pbrMat(pbr('oak'), 'oak', '#FFFFFF', { envMapIntensity: .4 }, .5))) : std('oak', '#D8C3A8', .5, 0, { map: woodTex() })),
   laminate: () => std('laminate', '#E9E6DF', .45),
   yellow: () => std('yellow', '#F2C14E', .5),
 };
@@ -280,11 +282,11 @@ function ground(m){
     else if (a.kind === 'lobby' && P('terrazzo')) mat = pbrMat(P('terrazzo'), 'terrazzo', '#FFFFFF', { envMapIntensity: .7 }, .35);
     else if (a.kind === 'wood' && P('oak')) mat = pbrMat(P('oak'), 'oak', '#FFFFFF', { envMapIntensity: .6 }, .5);
     else if (!['esd', 'tile', 'lobby', 'wood'].includes(a.kind) && P('carpet')) mat = pbrMat(P('carpet'), 'carpet', tint(tc ? mixh('#A29E97', tc, .32) : '#A29E97', 1.09), { envMapIntensity: .25 }, .97);
-    else if (a.kind === 'esd') mat = std('esd', '#6F8597', .55, 0, { map: carpetTex });
-    else if (a.kind === 'tile') { const t = tileTex.clone(); t.repeat.set(a.w / 1.2, a.d / 1.2); t.needsUpdate = true; mat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', map: t, roughness: .45, envMapIntensity: .5 }) }
-    else if (a.kind === 'lobby') { const t = terrazzoTex.clone(); t.repeat.set(a.w / 3, a.d / 3); t.needsUpdate = true; mat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', map: t, roughness: .35, envMapIntensity: .7 }) }
-    else if (a.kind === 'wood') { const t = woodTex.clone(); t.repeat.set(a.w / 4, a.d / 4); t.needsUpdate = true; mat = new THREE.MeshStandardMaterial({ color: '#E2D8CC', map: t, roughness: .5, envMapIntensity: .6 }) }
-    else { const t = carpetTex.clone(); t.repeat.set(a.w / 1.5, a.d / 1.5); t.needsUpdate = true; mat = new THREE.MeshStandardMaterial({ color: tc ? mixh('#A29E97', tc, .32) : '#A29E97', map: t, roughness: .97, envMapIntensity: .25 }) }
+    else if (a.kind === 'esd') mat = std('esd', '#6F8597', .55, 0, { map: carpetTex() });
+    else if (a.kind === 'tile') { const t = tileTex().clone(); t.repeat.set(a.w / 1.2, a.d / 1.2); t.needsUpdate = true; mat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', map: t, roughness: .45, envMapIntensity: .5 }) }
+    else if (a.kind === 'lobby') { const t = terrazzoTex().clone(); t.repeat.set(a.w / 3, a.d / 3); t.needsUpdate = true; mat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', map: t, roughness: .35, envMapIntensity: .7 }) }
+    else if (a.kind === 'wood') { const t = woodTex().clone(); t.repeat.set(a.w / 4, a.d / 4); t.needsUpdate = true; mat = new THREE.MeshStandardMaterial({ color: '#E2D8CC', map: t, roughness: .5, envMapIntensity: .6 }) }
+    else { const t = carpetTex().clone(); t.repeat.set(a.w / 1.5, a.d / 1.5); t.needsUpdate = true; mat = new THREE.MeshStandardMaterial({ color: tc ? mixh('#A29E97', tc, .32) : '#A29E97', map: t, roughness: .97, envMapIntensity: .25 }) }
     const p = new THREE.Mesh(new THREE.PlaneGeometry(a.w, a.d), mat); p.rotation.x = -Math.PI / 2; p.position.set(a.x, y, a.z); p.receiveShadow = true; root.add(p);
     if (tc && a.kind !== 'esd') { const tb = batch(UNITBOX, M.team(), { cast: false }), tw = .18, col = mixh('#9A958D', tc, .7); tb.add(a.x, y + .002, a.z - a.d / 2 + tw / 2, a.w, .002, tw, 0, col); tb.add(a.x, y + .002, a.z + a.d / 2 - tw / 2, a.w, .002, tw, 0, col); tb.add(a.x - a.w / 2 + tw / 2, y + .002, a.z, tw, .002, a.d - 2 * tw, 0, col); tb.add(a.x + a.w / 2 - tw / 2, y + .002, a.z, tw, .002, a.d - 2 * tw, 0, col); tb.done() }
     if (a.kind === 'esd') { const tb = batch(UNITBOX, M.yellow(), { cast: false }); const tw = .06; tb.add(a.x, y + .002, a.z - a.d / 2 + tw / 2, a.w, .002, tw); tb.add(a.x, y + .002, a.z + a.d / 2 - tw / 2, a.w, .002, tw); tb.add(a.x - a.w / 2 + tw / 2, y + .002, a.z, tw, .002, a.d); tb.add(a.x + a.w / 2 - tw / 2, y + .002, a.z, tw, .002, a.d); tb.done() }
@@ -520,7 +522,7 @@ const MSAA_PX=3.7e6; // MSAA up to 2560x1440 drawn pixels
 // One graphics setting for everyone: Low (no post-processing; with the baked light it looks the same and runs much faster).
 // Auto only steps down to Lowest when a device can't keep up, and back up to Low, never above it.
 const QMIN=2;
-let qMode='auto',qLevel=QMIN,qChanged=0,bootGrace=0,msaaOff=false;
+let qLevel=QMIN,qChanged=0,bootGrace=0,msaaOff=false;
 function pixelRatio(){
   if(!(S&&S.hd))return DPR;const L=LEVELS[qLevel],css=Math.max(1,innerWidth*innerHeight);
   return Math.max(.5,Math.min(devicePixelRatio||1,L.cap,Math.sqrt(L.px/css)));
@@ -549,7 +551,7 @@ function fitShadow(){
   if(!sun||!sun.castShadow)return;const n=shadowSize();if(sun.shadow.mapSize.x===n)return;
   sun.shadow.mapSize.set(n,n);sun.shadow.normalBias=.018*SM/n;if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}shDirty=2;
 }
-function applyQuality(i,user){
+function applyQuality(i){
   qLevel=Math.max(0,Math.min(LEVELS.length-1,i));const L=LEVELS[qLevel];
   if(S&&S.hd){
     post();setSamples();const dpr=pixelRatio();
@@ -558,9 +560,8 @@ function applyQuality(i,user){
   }else fxOn=false;
   if(!fxOn)freeFx();
   if(aoBlobs)aoBlobs.visible=!fxOn&&!BAKE.on; // the soft blobs under furniture stand in for AO when it is off
-  qChanged=performance.now();if(user)bootGrace=0;resize();qUI();
+  qChanged=performance.now();resize();
 }
-function setQuality(q){qMode=q==='auto'?'auto':'fixed';store.set('rc-quality',q);applyQuality(q==='auto'?qLevel:+q,true)}
 // GPU time per frame, from the browser's GPU timer when it offers one (Chrome and Edge on most PCs and Macs do)
 const gl=renderer.getContext(),qPend=[];let TQ=gl.getExtension('EXT_disjoint_timer_query_webgl2');
 let gpuMs=-1,dtMs=16.7,slowFor=0,fastFor=0,acc=0,frames=0,fps=0;
@@ -575,9 +576,11 @@ function gpuPoll(){
 }
 // about once a second: below roughly 45 fps step down; with lots of GPU headroom for a while, step back up.
 // A hidden tab, the editor or the first seconds after a build (shaders compile, shadows draw) don't count.
-// Every level, fixed ones too: when MSAA is on and the GPU stays far behind (over 30 ms a frame for 3 s: a bigger window than
+// Without a GPU timer only the frame time is known, and a capped frame rate (a phone saving power) or a busy CPU looks the same
+// as a slow GPU: when Lowest didn't make frames faster, go back to Low and stop stepping down (nothing could tell it to come back up).
+// At every level: when MSAA is on and the GPU stays far behind (over 30 ms a frame for 3 s: a bigger window than
 // expected, or another program using the GPU), MSAA goes off for the rest of the visit. A backed-up GPU lags the whole browser.
-let heavyFor=0;
+let heavyFor=0,downDt=0,noDownT=false; // downDt: the frame time when Auto last stepped down without a GPU timer
 function gpuGuard(dt){
   if(!composer||msaaOff||!composer.renderTarget1.samples||gpuMs<0||performance.now()-qChanged<2500||performance.now()<bootGrace||document.hidden){heavyFor=0;return}
   heavyFor=gpuMs>30?heavyFor+dt:0;
@@ -585,17 +588,13 @@ function gpuGuard(dt){
 }
 function autoQuality(dt){
   if(S&&S.hd)gpuGuard(dt);
-  if(!S||!S.hd||qMode!=='auto'||performance.now()-qChanged<2500||performance.now()<bootGrace||document.hidden){slowFor=fastFor=0;return}
-  const slow=gpuMs>=0?gpuMs>11:dtMs>22,fast=gpuMs>=0&&gpuMs<4.5;
+  if(!S||!S.hd||performance.now()-qChanged<2500||performance.now()<bootGrace||document.hidden){slowFor=fastFor=0;return}
+  if(downDt){const d=downDt;downDt=0;if(qLevel===LEVELS.length-1&&gpuMs<0&&d<45&&dtMs>d*.85){ // (frame times are capped at 50 ms: measured at the cap, Lowest may still have helped)
+    noDownT=true;applyQuality(QMIN);slowFor=fastFor=0;return}}
+  const slow=gpuMs>=0?gpuMs>11:!noDownT&&dtMs>22,fast=gpuMs>=0&&gpuMs<4.5;
   slowFor=slow?slowFor+dt:0;fastFor=fast?fastFor+dt:0;
-  if(slowFor>3&&qLevel<LEVELS.length-1){applyQuality(qLevel+1);slowFor=0}
+  if(slowFor>3&&qLevel<LEVELS.length-1){if(gpuMs<0)downDt=dtMs;applyQuality(qLevel+1);slowFor=0}
   else if(fastFor>8&&qLevel>QMIN){applyQuality(qLevel-1);fastFor=0}
-}
-function qUI(){
-  const box=$('quality');if(!box)return;$('qualityRow').hidden=!(S&&S.hd);
-  box.querySelectorAll('.chip').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.q===(qMode==='auto'?'auto':String(qLevel)))));
-  const off=msaaOff&&LEVELS[qLevel].msaa?' (anti-aliasing off so the GPU keeps up)':'';
-  $('qnote').textContent=qMode==='auto'?`Auto is using ${LEVELS[qLevel].n}${LEVELS[qLevel].n==='Lowest'?' (reduced resolution)':''}${off}${gpuMs>=0?` · ${fps} fps, GPU ${gpuMs.toFixed(1)} ms`:fps?` · ${fps} fps`:''}`:`${LEVELS[qLevel].n}, fixed${off}${gpuMs>=0?` · ${fps} fps, GPU ${gpuMs.toFixed(1)} ms`:fps?` · ${fps} fps`:''}`;
 }
 /* ---------- the sun's shadow map: at most once a frame, and only when something that casts a shadow moved ---------- */
 // three redraws the shadow map on every render call, and the AO pass renders the scene a second time, so a realtime High frame
@@ -668,6 +667,6 @@ loadKit();
 return{floor,campusItems,enter,warm:warmSoon,grace:ms=>{bootGrace=Math.max(bootGrace,performance.now()+ms)}, // grace: 3D was paused (the directions map); don't judge the first frames
   restyle:()=>applyQuality(qLevel),shadowSize,
   draw:()=>{shadowsBefore();renderer.shadowMap.needsUpdate=true;if(S.hd&&fxOn)composer.render(1/60);else renderer.render(scene,camera)}, // benchmarks: a moving frame (one shadow pass)
-  buildChairs,chairMatrix,chairPaint,mat:roleMat,applyQuality,setQuality,pixelRatio,render,resizeFx,qUI,KIT,LEVELS,
-  get quality(){return{mode:qMode,level:LEVELS[qLevel].n,gpuMs,fps,timer:!!TQ,fx:fxOn,msaa:composer&&S&&S.hd?composer.renderTarget1.samples:0,msaaOff}},get passes(){return{composer,gtao,bloom}}};
+  buildChairs,chairMatrix,chairPaint,mat:roleMat,applyQuality,pixelRatio,render,resizeFx,
+  get quality(){return{mode:'auto',level:LEVELS[qLevel].n,gpuMs,fps,timer:!!TQ,fx:fxOn,msaa:composer&&S&&S.hd?composer.renderTarget1.samples:0,msaaOff}}};
 })();

@@ -10,12 +10,14 @@ const CAMPUS=(()=>{
     ["lab","Lab"],["restroom","Restroom"],["stairs","Stairs"],["elevator","Elevator"],["lobby","Lobby"],["server","Server room"],
     ["storage","Storage"],["mail","Mail & print"],["wellness","Wellness room"],["open","Open area"]].map(([type,name])=>Object.freeze({type,name})));
   const ROOM_NAMES=Object.freeze(Object.fromEntries(ROOM_TYPES.map(t=>[t.type,t.name])));
-  // SPEC §2 guesses (EDITOR keeps a copy of these rules: change both together)
-  const ARR_RULES=[[/lab|validation|characteri|reliab|failure|test floor|bring.?up|silicon val/i,"lab"],
+  // SPEC §2 guesses (EDITOR keeps a copy of these rules: change both together). "lab" and "hr" match whole words only,
+  // so "Collaboration Tools" and "Chrome" are not guessed as lab benches and cubicles
+  const ARR_RULES=[[/\blab(?:s?\b|orator)|validation|characteri|reliab|failure|test floor|bring.?up|silicon val/i,"lab"],
     [/financ|legal|exec|ceo|cfo|counsel/i,"offices"],
-    [/hr|people|account|payroll|procure|supply|operation|quality|facilit/i,"cubes"],
+    [/\bhr|people|account|payroll|procure|supply|operation|quality|facilit/i,"cubes"],
     [/sales|market|customer|field|support|business dev/i,"hot"]];
-  // mid-tone team colors that read on the light floor and on dark themes (the demo teams use these, in this order)
+  // mid-tone team colors that read on the light floor and on dark themes (the demo teams use these, in this order).
+  // LAYOUT and EDITOR hash unlisted teams into copies of this list: keep all three in step
   const PALETTE=["#C2456B","#2F8F9D","#3E7CB1","#5B8C3A","#D9822B","#8E6FBF","#16A085","#B8860B","#C0392B","#6A5ACD","#CC8A00","#1F8AC0",
     "#B5527D","#4C9F50","#A0522D","#2E9C7A","#5D6DBE","#E06C3A","#7E5BA6","#A8742A","#3A9E9E","#B34F3A","#7A9A2E","#D4618C"];
   const SIDES={n:"n",s:"s",e:"e",w:"w",north:"n",south:"s",east:"e",west:"w"};
@@ -165,9 +167,9 @@ const CAMPUS=(()=>{
 
   /* ---------- the 8 floors ----------
      Rooms: [id, type, name, x0, z0, x1, z1, door, seats?]; zones: [id, team, arr|null, x0, z0, x1, z1, dir?] (edges in floor meters).
-     Each building has one core (2 elevators, stairs, solid restrooms) at the same place on every floor, elevators opening south:
-     Building 1's sits mid-floor with the main east-west aisle in front of it; Building 2's is on the north wall at the head of a
-     wide spine that runs south to the lobby. Labs are "lab" rooms whose door opens onto a main aisle, with a lab zone inside that
+     Each building has one core (2 elevators, stairs, solid restrooms) at the same place on every floor: Building 1's sits
+     west of the middle, its elevators opening east onto a corridor; Building 2's is on the north wall, elevators opening south,
+     at the head of a wide spine that runs south to the lobby. Labs are "lab" rooms whose door opens onto a main aisle, with a lab zone inside that
      leaves an entry strip by the door (ESD smocks, carts). Zones stay off rooms; they may touch each other and the walls. */
   const CORE={
     // Building 1: the core sits west of the middle and its elevators open east onto a
@@ -217,7 +219,8 @@ const CAMPUS=(()=>{
   const FLOOR_DEFS=[
     // ---- Building 1 (42 x 30.2): design & business ----
     // Floor 1: a lobby in the south-west, a kitchen, four conference rooms and the desk grid (B1_DESKS).
-    // Floors 2-4 share its core, columns and desks, with conference rooms over the lobby wing. desks: [id, x, z, facing, arr, team]
+    // Floors 2-4 share its core, columns and desks, with conference rooms along the south side like floor 1's, mail/print or a
+    // wellness room in the lobby corner, and two phone booths by the north-west entry. desks: [id, x, z, facing, arr, team]
     {b:"B1",f:1,door:{side:"s",at:-15.07,w:2.4},rooms:[
       ["lob","lobby","Lobby",-20.295,6.25,-13.71,15.114,"s"],
       ["cafe","kitchen","Fab Caf\u00e9",-9.295,-15.114,-1.25,-6.341,"s"],
@@ -651,12 +654,15 @@ const CAMPUS=(()=>{
 
   /* sample people on a floor drawn by hand with desks only (no team areas): the sample roster's desk ids don't exist
      there, so seat them at the floor's own assigned desks (not hot desks), one team after another in desk order (left
-     to right, top to bottom), leaving about one desk in eight open. Sample mode only: real seating is never moved. */
-  function sampleSeat(spec,rows){
+     to right, top to bottom), leaving about one desk in eight open. Sample mode only: real seating is never moved.
+     A desk is hot the way LAYOUT decides it: its own arrangement, else its team's default in `teams` (exact name, then any case). */
+  function sampleSeat(spec,rows,teams){
     if(!spec||!Array.isArray(spec.desks)||!spec.desks.length||!Array.isArray(rows))return rows||[];
     if(Array.isArray(spec.zones)&&spec.zones.length)return rows;   // zones too: LAYOUT seats people in their team's area
     const cmp=new Intl.Collator("en").compare;   // a fixed locale, so every viewer seats the sample people the same way
-    const desks=spec.desks.filter(d=>d&&d.id&&isFinite(d.x)&&isFinite(d.z)&&d.arr!=="hot").slice()
+    const tm=teams&&typeof teams==="object"?teams:{},lc=new Map();for(const k of Object.keys(tm))if(!lc.has(low(k)))lc.set(low(k),tm[k]);
+    const arrOf=d=>{const a=low(d.arr);if(ARR.includes(a))return a;const n=str(d.team),t=Object.prototype.hasOwnProperty.call(tm,n)?tm[n]:lc.get(low(n));return t&&typeof t==="object"?low(t.arr):""};
+    const desks=spec.desks.filter(d=>d&&d.id&&isFinite(d.x)&&isFinite(d.z)&&arrOf(d)!=="hot").slice()
       .sort((a,b)=>Math.round(a.x)-Math.round(b.x)||a.z-b.z||cmp(String(a.id),String(b.id)));
     if(!desks.length)return rows;
     const own=new Set(spec.desks.map(d=>d&&String(d.id)));

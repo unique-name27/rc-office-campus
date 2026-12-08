@@ -433,14 +433,15 @@ const NAV = (() => {
     return out;
   }
 
-  // Two legs wa:p -> (elevator) -> wb:q through whichever shared elevator id gives the shortest total.
+  // Two legs wa:p -> (elevator) -> wb:q through whichever shared elevator id gives the shortest total. When the floors
+  // share no id (one was renamed), every elevator arrives at wb's first one, as a ride does.
   function viaElevator(W, wa, p, wb, q, endB) {
     const ma = W.model(wa), mb = W.model(wb), kb = parseKey(wb);
     if (!ma || !mb || !kb) return null;
-    const padsB = elevPads(mb);
+    const padsA = elevPads(ma), padsB = elevPads(mb), shared = padsA.some(e => padsB.some(x => x.id === e.id));
     let best = null;
-    for (const e of elevPads(ma)) {
-      const o = padsB.find(x => x.id === e.id);
+    for (const e of padsA) {
+      const o = padsB.find(x => x.id === e.id) || (shared ? null : padsB[0]);
       if (!o) continue;
       const l1 = walk(W, wa, p, e, { kind: 'elev', to: wb, elev: e.id, label: 'Take the elevator to Floor ' + kb.f });
       if (!l1 || (best && l1.len >= best.len)) continue;

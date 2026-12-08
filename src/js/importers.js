@@ -502,11 +502,13 @@ const IMPORT=(()=>{
     const hasName = ci.name >= 0 || ci.first >= 0 || ci.last >= 0;
     if (!hasName) report(headerLine, 'Couldn\u2019t find a column with people\u2019s names (like "Name", or "First name" and "Last name"), so no one was imported. Only open desks with a desk id and X/Y were kept.');
     let noBuildingReported = false, noFloorCount = 0, noFloorRow = 0, deskFloorCount = 0, deskFloorRow = 0;
-    let emailCount = 0, emailRow = 0, idCount = 0, idRow = 0, idExample = '';
+    let emailCount = 0, emailRow = 0, idCount = 0, idRow = 0, idExample = '', longCount = 0, longRow = 0;
 
     for (let i = 0; i < P.rows.length; i++){
       const r = Array.isArray(P.rows[i]) ? P.rows[i] : [];
       const row = lineOf(i);
+      // more values than columns (an unquoted "Last, First"): every later column is shifted, so say why
+      if (Array.isArray(P.header) && P.header.length && r.length > P.header.length && r.slice(P.header.length).some(c => cell(c))){ longCount++; if (!longRow) longRow = row; }
       const get = f => (ci[f] >= 0 && ci[f] < r.length ? cell(r[ci[f]]) : '');
 
       // ---- name / vacant
@@ -609,6 +611,7 @@ const IMPORT=(()=>{
       if (!floors.has(key)) floors.set(key, []);
       floors.get(key).push(e);
     }
+    if (longCount) report(longRow, fmtInt(longCount) + (longCount === 1 ? ' row has' : ' rows have') + ' more values than the header has columns (first on row ' + longRow + '), so ' + (longCount === 1 ? 'its' : 'their') + ' values may be in the wrong columns. A value with a comma, like "Example, Ada", must be in quotes, or save the file with tabs or ; between columns.');
     if (noFloorCount) report(noFloorRow, 'There\u2019s no floor column, and ' + fmtInt(noFloorCount) + (noFloorCount === 1 ? ' row\u2019s desk id doesn\u2019t' : ' rows\u2019 desk ids don\u2019t') + ' start with a floor number (like 3-114), so ' + (noFloorCount === 1 ? 'it was' : 'they were') + ' skipped.');
     if (idCount) report(idRow, fmtInt(idCount) + (idCount === 1 ? ' name looks' : ' names look') + ' like an ID number, not a name (for example ' + q(idExample) + '), so ' + (idCount === 1 ? 'that row was' : 'those rows were') + ' skipped. Check that the name column holds people\u2019s names.');
     if (emailCount) report(emailRow, fmtInt(emailCount) + (emailCount === 1 ? ' name had an email address in it' : ' names had email addresses in them') + '. Email addresses are not kept: the name next to the address was used, or the part before the @ if there was no name (priya.shah@\u2026 \u2192 Priya Shah).');
@@ -890,8 +893,8 @@ const IMPORT=(()=>{
       for (const p of texts.concat(inserts)){ x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
     }
     const notes = ['Read ' + fmtInt(segments.length) + ' line segments from the drawing\u2019s main ENTITIES section. Walls drawn inside blocks or external references (xrefs) are not read \u2014 if walls are missing, explode or bind them in CAD and export again.'];
-    if (!u) notes.push('The drawing doesn\u2019t say what units it uses, so set the scale by picking two points a known distance apart.');
-    if (inserts.length) notes.push(fmtInt(inserts.length) + ' block reference' + (inserts.length === 1 ? ' was' : 's were') + ' found; only their positions are shown.');
+    if (!u) notes.push('The drawing doesn\u2019t say what units it uses, so check the units when importing.');
+    if (inserts.length) notes.push(fmtInt(inserts.length) + ' block reference' + (inserts.length === 1 ? ' was' : 's were') + ' found; walls inside blocks are not read.');
     return {
       units: u ? u[0] : 'unknown', scale: u ? u[1] : null,
       layers: Object.fromEntries(layerCount), segments, texts, inserts,

@@ -1,6 +1,6 @@
 // Capture each world's static geometry from the real game, for the Blender bake (src/tools/bake/bake_world.py).
 // usage: node src/tools/bake/capture.mjs <out dir> [keys...]     (default: every sample floor and the campus)
-// Builds a --test page into <out dir>, opens it in a hidden Edge window on the real GPU, switches to Studio and, per
+// Builds a --test page into <out dir>, opens it in a hidden Edge window on the real GPU (Studio, the one look) and, per
 // world, writes <out dir>/<key>.json with BAKE.capture(): the lightmapped faces with their atlas coordinates (packed by
 // the game's own code, so the bake matches what the game draws), the ground pieces, the light blockers and the hash.
 import { spawn, spawnSync } from 'node:child_process';
@@ -47,7 +47,6 @@ try {
   await send('Page.navigate', { url: `http://127.0.0.1:${HTTP}/rc.html#3d` }); // #3d: open in 3D, not on the directions map
   let ok = false; for (let i = 0; i < 160; i++) { await sleep(250); try { if (await evalJS('!!(window.__rc&&window.__rc.WM)')) { ok = true; break } } catch (_) {} }
   if (!ok) throw new Error('the game never started');
-  await evalJS('__rc.applyStyle(0)');
   const keys = KEYS.length ? KEYS : [...await evalJS('__rc.floorKeys()'), 'campus'];
   for (const key of keys) {
     let t = Date.now(); await evalJS(`__rc.enterWorld(${JSON.stringify(key)})`); await sleep(400);

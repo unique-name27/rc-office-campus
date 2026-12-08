@@ -11,29 +11,29 @@ let mapOpen=false,mapPaint=null,mapCtx=null,mapRaf=0,mapTeamsSig="",mapInited=fa
 const MAPV={spec:null,model:null,view:{cx:0,cz:0,s:10},W:0,H:0,dpr:1,kind:"floor",w:""};
 // opened: how the map was opened ("boot" or the 3D mode it came from); here: where you were in 3D (driving) with your
 // heading; li: the route leg on screen; hi: the step picked in the list; pick: a place tapped on the map; hits: tappable pills
-// browsed: a floor was picked by hand (a data refresh then keeps it); dest: the last place picked here (From changes re-plan to it);
+// browsed: a floor or place picked by hand, or the route cleared (a data refresh then keeps that floor); dest: the last place picked here (From changes re-plan to it);
 // start: the route's own start when the map opens on a route it didn't plan; deskKey: which desk "My desk" was built for
-const mapSt={opened:"boot",here:null,li:-1,hi:-1,pick:null,hits:[],atFit:"floor",from:"",fromChosen:false,specs:new WeakMap(),t0:0,browsed:false,dest:null,start:null,deskKey:""};
+const mapSt={opened:"boot",here:null,li:-1,hi:-1,pick:null,hits:[],atFit:"floor",from:"",fromChosen:false,specs:new WeakMap(),browsed:false,dest:null,start:null,deskKey:""};
 const mapPtrs=new Map();let mapDrag=null,mapPinch=null;
 const MAP_MAXS=120,MAP_FITMAX=45;
-const mapDist=m=>(typeof GUIDE!=="undefined"&&GUIDE.distText)?GUIDE.distText(m):Math.round(m)+" m";
+const mapDist=GUIDE.distText;
 
 /* ---------- open / close ---------- */
 function openMap(o){
   o=o||{};if(mapOpen||edOpen||!DATA)return false;
   if(!o.home){
     if(fly||trans)return false;
-    if((run&&run.phase!=="done")||race){toast(`Finish or cancel the ${race?"race":"coffee run"} first (Enter), then open the map`);return false}
+    if(run||race){toast(`Finish or cancel the ${race?"race":"coffee run"} first (Enter), then open the map`);return false}
   }
   mapInit();
   mapSt.opened=o.home?"boot":mode;
   mapSt.here=!o.home&&mode==="drive"?{w:WKEY,x:me.x,z:me.z,a:me.h,label:""}:null;
-  stopKeys();if(document.pointerLockElement)document.exitPointerLock();
+  stopKeys();
   if($("panel").classList.contains("open"))closeFind();
   if(!$("mePop").hidden)closeMe();
   mapOpen=true;document.body.dataset.map="1";$("mapScr").hidden=false;$("bMap").setAttribute("aria-pressed","true");
   mapSheet("half");
-  mapSt.t0=performance.now();mapSt.browsed=false;mapSt.hi=-1;mapSt.dest=route&&route.to||null;
+  mapSt.browsed=false;mapSt.hi=-1;mapSt.dest=route&&route.to||null;
   mapSt.start=route&&route.from&&!mapSt.here?Object.assign({},route.from):null;
   mapPopHide();mapRenderChrome();mapFromOptions();
   // opened from the car with a route: plan it again from where you are now, so the steps start here
@@ -56,13 +56,16 @@ function closeMap(how){
   if($("mapScr").contains(document.activeElement))document.activeElement.blur();
   // 3D was paused: give the auto quality a moment before it judges the frame rate, and compile what the first frames need
   try{if(HD.grace)HD.grace(4000);HD.warm()}catch(_){}
-  BAKE.reveal(); // a bake still on its way stays off for this visit (it never switches the light in front of you); hideLoading left it to us
-  if(power&&mapSt.t0)power.until+=(performance.now()-mapSt.t0)/1000; // the game was paused, so was the power-up
+  // a bake still on its way: a short cover (up to .9 s) while it lands, so 3D opens with its baked light; later than that it stays
+  // off for this visit (it never switches the light in front of you). hideLoading left this to us when the map was the first screen
+  if(BAKE.loading&&!trans){const tok=++coverTok,fd=$("fade");$("fadeT").textContent="Loading the campus…";fd.dataset.on="1";
+    Promise.race([BAKE.ready(),sleep(900)]).then(()=>{if(tok!==coverTok||trans)return;BAKE.reveal();fd.dataset.on="0"})}
+  else BAKE.reveal();
   stopKeys();
   if(how==="3d"&&mode==="overview"&&!fly&&!trans&&mapSt.opened==="boot")introDrive();
   // the 3D route view under the map: a new route there is shown from its start (rvRender); none left closes the view
   if(rv&&how!=="go"){if(route&&route.plan){rvRender();if(rv)$("rvTo").focus({preventScroll:true})}else rvClose(true)}
-  routeVisuals(true);
+  routeVisuals();
 }
 function mapInit(){
   if(mapInited)return;mapInited=true;
@@ -100,19 +103,14 @@ function mapFit(box){
   const cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2,sx=(f.x0+f.x1)/2,sy=(f.y0+f.y1)/2;
   MAPV.view={cx:cx-(sx-MAPV.W/2)/s,cz:cz-(sy-MAPV.H/2)/s,s};mapSt.atFit=box?false:"floor";mapInval();
 }
-function mapBox(pts,pad,min){
-  let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
-  for(const p of pts){if(!p||!isFinite(p[0])||!isFinite(p[1]))continue;x0=Math.min(x0,p[0]);z0=Math.min(z0,p[1]);x1=Math.max(x1,p[0]);z1=Math.max(z1,p[1])}
-  if(!isFinite(x0))return null;x0-=pad;z0-=pad;x1+=pad;z1+=pad;
-  if(x1-x0<min){const c=(x0+x1)/2;x0=c-min/2;x1=c+min/2}if(z1-z0<min){const c=(z0+z1)/2;z0=c-min/2;z1=c+min/2}
-  return{x0,z0,x1,z1};
-}
 // the leg on screen, its start, its end and the place you're going to (when it's on this floor)
 function mapFitLeg(){
   const leg=mapLeg();if(!leg){mapFit();return}
   const pts=leg.pts.slice();if(route.to&&route.to.w===leg.w)pts.push([route.to.x,route.to.z]);
-  mapFit(mapBox(pts,3,14));mapSt.atFit="leg";
+  mapFit(GUIDE.bounds(pts,3,14));mapSt.atFit="leg";
 }
+// the 0 key, the fit button and Map: the leg on screen, else the whole floor
+const mapFitView=()=>{if(mapLeg())mapFitLeg();else mapFit()};
 function mapZoomAt(px,py,f){
   const w=mapToW(px,py),s=mapClampS(MAPV.view.s*f);
   MAPV.view={cx:w[0]-(px-MAPV.W/2)/s,cz:w[1]-(py-MAPV.H/2)/s,s};mapSt.atFit=false;mapInval();
@@ -161,6 +159,8 @@ function paintCampus(C){
 const mapFirstLeg=()=>{const L=route&&route.plan?route.plan.legs:[];const i=L.findIndex(l=>l.len>=.5);return i<0?0:i};
 function mapLeg(){if(!route||!route.plan)return null;const l=route.plan.legs[mapSt.li];return l&&l.w===MAPV.w&&Array.isArray(l.pts)&&l.pts.length?l:null}
 function mapGuideLeg(li){const G=route&&route.guide;return G&&G.legs?G.legs.find(x=>x.li===li)||null:null}
+// a part of the way by name: its place, else Outside or the floor
+const legName=li=>{const gl=mapGuideLeg(li),L=route&&route.plan&&route.plan.legs[li],w=gl?gl.w:L&&L.w;return gl&&gl.place||(w==="campus"?"Outside":w?floorName(w):"")};
 function mapRR(g,x,y,w,h,r){g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h)}
 // a label pill whose bottom-center sits at (x,y); returns its box for tapping
 function mapPill(C,x,y,text,o){
@@ -209,7 +209,7 @@ function mapOverlay(C){
       g.globalAlpha=1}
     g.lineCap="butt";
     const p0=mapToS(leg.pts[0][0],leg.pts[0][1]),e=leg.pts[leg.pts.length-1],pe=mapToS(e[0],e[1]);
-    // where this leg starts: your car (or you), else a ring
+    // where this leg starts: your car, else a ring
     if(mapSt.li===0&&mapSt.from==="here"&&mapSt.here&&mapSt.here.w===MAPV.w)mapArrowAt(C,mapSt.here.x,mapSt.here.z,mapSt.here.a);
     else{g.beginPath();g.arc(p0[0],p0[1],8,0,2*Math.PI);g.fillStyle=C.ground;g.fill();g.lineWidth=4;g.strokeStyle=C.accent;g.stroke()}
     // the numbered steps; the leg's end: the destination pin, or the elevator / door you take next (tap it for the next floor)
@@ -242,7 +242,7 @@ function mapShow(w,fit){
 }
 function mapShowLeg(li,fit){
   if(!route||!route.plan)return;const L=route.plan.legs;li=clamp(li|0,0,L.length-1);mapSt.li=li;
-  mapShow(L[li].w,false);if(fit)mapFitLeg();else mapInval();mapRenderTabs();mapMarkSteps();
+  mapShow(L[li].w,false);if(fit)mapFitLeg();else mapInval();mapMarkSteps();
 }
 // a floor (or the outside) without changing the route: from the floor tabs, search results for a floor, a building outside
 function mapBrowse(w,fit){
@@ -277,7 +277,6 @@ function mapFromOptions(){
   if(mapSt.here)opts.push(["here",`Where you are (${floorShort(mapSt.here.w)})`]);
   if(myDesk)opts.push(["desk","My desk ("+floorShort(myDesk.w)+")"]);
   for(const b of DATA.campus.buildings)if(modelFor(CAMPUS.key(b.id,1)))opts.push(["door:"+b.id,b.name+" entrance"]);
-  sel.innerHTML="";for(const[v,t]of opts){const o=document.createElement("option");o.value=v;o.textContent=t;sel.appendChild(o)}
   // the route on screen started somewhere else (planned in 3D): that start is a choice too, and the one shown, so the steps match
   const same=(a,b)=>!!a&&!!b&&a.w===b.w&&Math.hypot(a.x-b.x,a.z-b.z)<.5;let startV="";
   if(mapSt.start){const hit=opts.find(o=>same(mapFromObj(o[0]),mapSt.start));if(hit)startV=hit[0];else{opts.unshift(["start",`Where the route starts (${floorShort(mapSt.start.w)})`]);startV="start"}}
@@ -321,14 +320,16 @@ let mapPicked=0;
 mq.addEventListener("focus",()=>{if(innerWidth<=760&&!(innerHeight<=520))mapSheet("full")});
 $("mapSide").addEventListener("focusout",()=>{const t=mapPicked;setTimeout(()=>{if(mapOpen&&t===mapPicked&&$("mapSide").dataset.sheet==="full"&&!$("mapSide").contains(document.activeElement))mapSheet("half")},250)});
 mq.addEventListener("keydown",e=>{
+  if(e.isComposing||e.keyCode===229)return; // (an IME's Enter commits the typing, it doesn't pick)
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){if(!mList.length)return;e.preventDefault();mSel=(mSel+(e.key==="ArrowDown"?1:-1)+mList.length)%mList.length;mres.querySelectorAll("button[role=option]").forEach((b,i)=>b.setAttribute("aria-selected",String(i===mSel)));mq.setAttribute("aria-activedescendant","mr"+mSel);const b=$("mr"+mSel);b&&b.scrollIntoView({block:"nearest"})}
   else if(e.key==="Enter"){e.preventDefault();const it=mList[mSel>=0?mSel:0];if(it)mapPick(it)}
 });
 function mapSay(t){const r=$("mapSr");r.textContent="";setTimeout(()=>{r.textContent=t},30)}
 // plan the route to a place from the chosen start, show its first floor and the steps
 function mapPick(it,keepView){
-  if(!it)return false;mapPicked++;mapPopHide();mq.value="";renderMres([]);
-  if(it.kind==="floor"||it.kind==="outside"){mapSt.pick=null;mapSt.browsed=true;mapBrowse(it.w,true);mapSay(it.w==="campus"?"Showing the campus outside":"Showing "+floorName(it.w));return true}
+  if(!it)return false;mapSt.browsed=true;mapPicked++;mapPopHide();mq.value="";renderMres([]);
+  if(document.body.classList.contains("touch")&&document.activeElement===mq)mq.blur(); // (phones: the keyboard would cover the steps)
+  if(it.kind==="floor"||it.kind==="outside"){mapSt.pick=null;mapBrowse(it.w,true);mapSay(it.w==="campus"?"Showing the campus outside":"Showing "+floorName(it.w));return true}
   const from=mapFromObj(mapSt.from);
   if(!from){toast("Choose where you're starting from first.");return false}
   mapSt.pick=null;mapSt.hi=-1;mapSt.dest=it;const was=MAPV.w;
@@ -413,7 +414,7 @@ function stepsInto(box,onStep,onLeg){
   box.innerHTML="";const G=route&&route.guide;if(!G||!G.legs)return;
   for(const gl of G.legs){if(!gl.steps||!gl.steps.length)continue;
     const sec=document.createElement("section"),h=document.createElement("h3"),a=document.createElement(onLeg?"button":"span"),b=document.createElement("span");
-    a.textContent=gl.place||(gl.w==="campus"?"Outside":floorName(gl.w));b.textContent=gl.len>=.5?mapDist(gl.len):"";h.append(a,b);sec.appendChild(h);
+    a.textContent=legName(gl.li);b.textContent=gl.len>=.5?mapDist(gl.len):"";h.append(a,b);sec.appendChild(h);
     if(onLeg){a.type="button";a.title="All of this part of the way";a.onclick=()=>onLeg(gl.li)}
     const ol=document.createElement("ol");
     for(const st of gl.steps){const li=document.createElement("li"),bt=document.createElement("button");bt.type="button";bt.dataset.n=st.n;
@@ -427,14 +428,17 @@ function stepsInto(box,onStep,onLeg){
 function mapMarkSteps(){$("mSteps").querySelectorAll("button[data-n]").forEach(b=>{if(+b.dataset.n===mapSt.hi)b.setAttribute("aria-current","step");else b.removeAttribute("aria-current")})}
 // a step in the list: show its floor and center on it
 function mapStepFocus(st){
+  if(innerWidth<=760&&innerHeight>520&&$("mapSide").dataset.sheet==="full"){mapSheet("half");mapResize()} // (phones: the full sheet hides the map)
   mapSt.hi=st.n;if(st.li!==mapSt.li)mapShowLeg(st.li,false);
   const L=route&&route.plan&&route.plan.legs[st.li],at=st.at||(L&&L.pts.length?L.pts[L.pts.length-1]:null);
   if(at)mapCenterOn(at[0],at[1],Math.max(MAPV.view.s,Math.min(30,mapFitS()*3)));
   mapMarkSteps();mapInval();
 }
-const mapLegSay=li=>{const gl=mapGuideLeg(li);return gl?`${gl.place||floorName(gl.w)}: ${(gl.steps||[]).map(s=>s.text).join(". ")}`:""};
-function mapStepLeg(d){if(!route||!route.plan)return;const L=route.plan.legs;let i=mapSt.li;for(let k=0;k<L.length;k++){i+=d;if(i<0||i>=L.length)return;if(L[i].len>=.5||L[i].end.kind==="dest")break}mapShowLeg(i,true);mapSay(mapLegSay(i))}
-function mapClear(){const f=$("mRoute").contains(document.activeElement);clearRoute();mapSt.li=-1;mapSt.hi=-1;mapSt.dest=null;mapRenderRoute();mapShow(MAPV.w,false);mapSay("Route cleared");if(f)mq.focus({preventScroll:true})}
+const mapLegSay=li=>{const gl=mapGuideLeg(li);return gl?`${legName(li)}: ${(gl.steps||[]).map(s=>s.text).join(". ")}`:""};
+function mapStepLeg(d){const i=rvLegBy(mapSt.li,d);if(i<0)return;mapShowLeg(i,true);mapSay(mapLegSay(i))}
+// × or X: focus that was on the route goes to the search (phones: the map's heading, so no keyboard pops up)
+function mapClear(){const f=$("mRoute").contains(document.activeElement);clearRoute();mapSt.li=-1;mapSt.hi=-1;mapSt.dest=null;mapSt.browsed=true;mapRenderRoute();mapShow(MAPV.w,false);mapSay("Route cleared");
+  if(f){if(document.body.classList.contains("touch"))$("mapH").focus({preventScroll:true});else mq.focus({preventScroll:true})}}
 $("mClr").onclick=mapClear;
 // the floor on screen in the floor editor: editors of the page edit it; a coworker sends a suggestion (it stays on the map)
 function mapEditLink(){const b=$("mEdit"),ok=MAPV.kind==="floor"&&!!DATA.floors[MAPV.w]&&(canSetup||(!!db&&!!myId));b.hidden=!ok;if(ok)b.textContent=canSetup?"Edit this floor":"Suggest a change to this floor";$("mSetup").hidden=!canSetup}
@@ -445,10 +449,10 @@ $("mEdit").onclick=()=>{const k=MAPV.w;if(!DATA.floors[k])return;if(canSetup)ope
 // the heading along the first few meters of a leg (the way the car should face at the start)
 function legYaw(l,fb){const p=l&&l.pts;if(!p||!p.length)return fb||0;for(let i=1;i<p.length;i++){const dx=p[i][0]-p[0][0],dz=p[i][1]-p[0][1];if(Math.hypot(dx,dz)>1.2)return Math.atan2(-dx,-dz)}return fb||0}
 // Drive it: start the route in 3D, at its start (on its first floor), with the arrows on the floor
-function mapGo(m){
-  if(fly||trans)return;
+function mapGo(){
+  const m="drive";if(fly||trans)return;
   if(!route||!route.plan||!route.plan.legs.length){closeMap("3d");return}
-  if((run&&run.phase!=="done")||race){toast(`Finish or cancel the ${race?"race":"coffee run"} first (Enter)`);return}
+  if(run||race){toast(`Finish or cancel the ${race?"race":"coffee run"} first (Enter)`);return}
   const L=route.plan.legs,l0=L[0],p0=l0.pts&&l0.pts[0];if(!p0){closeMap("3d");return}
   // face the way the first step assumes (the heading the route was planned with: "Turn around" means you face in); with none
   // known (from your desk), along the route
@@ -457,42 +461,42 @@ function mapGo(m){
   const first=route.guide&&route.guide.steps&&route.guide.steps[0];
   const hint=()=>{if(first){toast(first.text);route.said=first.n}}; // (the status line then doesn't say it again)
   route.hint=0;route.tr=null;route.offT=0;route.last=performance.now();route.arrived=false;
-  if(stay){routeVisuals(true);hint();return} // you're already at the start, as you were
-  if(l0.w!==WKEY){goWorld(l0.w,{mode:m,at:{x:p0[0],z:p0[1],a:a0}}).then(ok=>{if(ok){syncLeg();routeVisuals(true);hint()}});return}
+  if(stay){routeVisuals();hint();return} // you're already at the start, as you were
+  if(l0.w!==WKEY){goWorld(l0.w,{mode:m,at:{x:p0[0],z:p0[1],a:a0}}).then(ok=>{if(ok){syncLeg();routeVisuals();hint()}});return}
   spawnNear(p0[0],p0[1],a0);
-  if(mode===m){me.camH=me.h;camYawOff=0;flyTo(m,1)}else flyTo(m,1.6);
-  syncLeg();routeVisuals(true);hint();
+  // already driving (the map covered the 3D): cut straight to the car at the start, rather than gliding across the floor through walls
+  if(mode===m){me.camH=me.h;camYawOff=0;fly=null;document.body.dataset.fly="0";poseFor(m,camPos,camLook);camera.fov=fovFor(m);stopKeys()}else flyTo(m,1.6);
+  syncLeg();routeVisuals();hint();
 }
 // See it in 3D: the route view, on the part of the way on screen here
 function mapSee3D(){
   const leg=mapLeg()||(route&&route.plan?route.plan.legs[mapFirstLeg()]:null);
   if(!leg){closeMap("3d");return}
-  if((run&&run.phase!=="done")||race){toast(`Finish or cancel the ${race?"race":"coffee run"} first (Enter)`);return}
+  if(run||race){toast(`Finish or cancel the ${race?"race":"coffee run"} first (Enter)`);return}
   closeMap("go");rvOpen(route.plan.legs.indexOf(leg));
 }
-$("mDrive").onclick=()=>mapGo("drive");
+$("mDrive").onclick=()=>mapGo();
 $("mSee").onclick=mapSee3D;
 $("m3dB").onclick=()=>closeMap("3d");
 $("mPlay").onclick=()=>closeMap("3d");
-$("mMapB").onclick=()=>{mapFit();if(route&&mapLeg())mapFitLeg()};
+$("mMapB").onclick=mapFitView;
 $("m3dNext").addEventListener("change",e=>{store.set("rc-start",e.target.checked?"3d":"map");toast(e.target.checked?"Next time the page opens in 3D. G brings the map back.":"Next time the page opens on this map.")});
 /* ---------- See it in 3D: the route view ---------- */
 // The 3D overview with the route's steps beside it (#rv; the start card steps aside). Back / Next (or the arrow keys, or a step
 // in the list) show each step where it happens: the camera behind you the way you'd be going, the step's words on a label
 // there. The label on the door or elevator at the end of a part (or simply the next step) goes on through to the next floor.
-// Drive it starts the route; Back to map, x and Esc leave. rv: {n: the step on screen (0: the whole part), li: the part on screen}
+// Drive it starts the route; Back to map, × and Esc leave. rv: {n: the step on screen (0: the whole part), li: the part on screen}
 let rv=null;
 const rvSteps=()=>(route&&route.guide&&route.guide.steps)||[];
 // the next (d 1) or previous (d -1) part of the way worth showing (an elevator ride or a door has no length of its own), or -1
 function rvLegBy(li,d){if(!route||!route.plan)return-1;const L=route.plan.legs;for(let i=li+d;i>=0&&i<L.length;i+=d)if(L[i].len>=.5||L[i].end.kind==="dest")return i;return-1}
 // the part to open on: this floor's part when it has a length or ends at the place, else the route's first one worth showing
 function rvStartLeg(){const L=route.plan.legs,i=L.findIndex(l=>l.w===WKEY&&(l.len>=.5||l.end.kind==="dest"));return i>=0?i:mapFirstLeg()}
-const rvLegName=li=>{const L=route&&route.plan&&route.plan.legs[li],gl=route&&route.guide&&route.guide.legs?route.guide.legs.find(x=>x.li===li):null;return gl&&gl.place||(L?(L.w==="campus"?"Outside":floorName(L.w)):"")};
 function rvOpen(li){
   if(!route||!route.plan||!route.plan.legs.length)return;
   const L=route.plan.legs;if(!(li>=0&&li<L.length))li=rvStartLeg();
   rv={n:0,li,r:route,redo:false};document.body.dataset.rview="1";$("rv").hidden=false;closeTimes();
-  $("rvKeys").textContent=document.body.classList.contains("touch")?"Drag to turn the view, two fingers to move and zoom. Tap the label on a door or elevator to go through.":"Drag to turn the view; right-drag or Shift-drag moves it, the wheel zooms. Click the label on a door or elevator to go through.";
+  $("rvKeys").textContent=document.body.classList.contains("touch")?"Drag to turn the view, two fingers to move and zoom. Tap the label on a door or elevator to go through.":"← → step through, Esc closes. Drag to turn the view; right-drag or Shift-drag moves it, the wheel zooms. Click the label on a door or elevator to go through.";
   if($("panel").classList.contains("open"))closeFind();
   rvRender();rvShowLeg(li);
   $("rvTo").focus({preventScroll:true}); // keyboard and screen reader users land on the card
@@ -515,7 +519,7 @@ function rvWorld(li,dn){
 }
 function rvShowLeg(li){
   if(!rv||li<0||trans)return;rv.li=li;rv.n=0;stepMark(null);rvMark();
-  rvWorld(li,()=>{ovFrameRoute();rvSay(`${rvLegName(li)}, all of it`)});
+  rvWorld(li,()=>{ovFrameRoute();rvSay(`${legName(li)}, all of it`)});
 }
 function rvStep(n){
   const st=rvSteps()[n-1];if(!rv||!st||trans)return;
@@ -535,7 +539,7 @@ function rvFrameStep(st){
   if(a!==null)ov.a+=angDiff(ov.a,a); // (none at all: the view keeps its turn)
   ov.e=.95;ov.tx=at[0];ov.tz=at[1];
   ov.zoom=clamp((WKIND==="campus"?30:14)/ovBaseD(),.1,1);ov.lastUser=performance.now();
-  routeVisuals(true);stepMark(st);
+  routeVisuals();stepMark(st);
 }
 // Back / Next: from the whole part, Next is its first step and Back the step before it; at step 1, Back shows the whole part
 function rvStepBy(d){
@@ -551,7 +555,7 @@ function rvTag(act){
   if(rv.n>0){const S_=rvSteps(),i=act==="next"?S_.findIndex(s=>s.li===li):(()=>{for(let k=S_.length-1;k>=0;k--)if(S_[k].li===li)return k;return-1})();if(i>=0){rvStep(i+1);return}}
   rvShowLeg(li);
 }
-function rvTagTip(act){if(!route||!route.plan)return"";const li=rvLegBy(route.li,act==="next"?1:-1);return li<0?"":act==="next"?`On to ${rvLegName(li)} ›`:`‹ Back to ${rvLegName(li)}`}
+function rvTagTip(act){if(!route||!route.plan)return"";const li=rvLegBy(route.li,act==="next"?1:-1);return li<0?"":act==="next"?`On to ${legName(li)} ›`:`‹ Back to ${legName(li)}`}
 function rvRender(){
   if(!rv||!route||!route.plan)return;const G=route.guide;
   if(rv.r!==route){ // a new route under the view (planned on the map or in Find, or again after the floors changed)
@@ -570,7 +574,7 @@ function rvMark(){
   if(!rv)return;const S_=rvSteps(),st=S_[rv.n-1];
   $("rvSteps").querySelectorAll("button[data-n]").forEach(b=>{if(+b.dataset.n===rv.n)b.setAttribute("aria-current","step");else b.removeAttribute("aria-current")});
   const cur=$("rvSteps").querySelector('[aria-current="step"]');if(cur)cur.scrollIntoView({block:"nearest"});
-  $("rvPos").textContent=st?`Step ${st.n} of ${S_.length}`:`${rvLegName(rv.li)} · all of it`;
+  $("rvPos").textContent=st?`Step ${st.n} of ${S_.length}`:`${legName(rv.li)} · all of it`;
   const pd=!(st||S_.some(s=>s.li<rv.li)),nd=st?st.n>=S_.length:!S_.some(s=>s.li>=rv.li),ae=document.activeElement;
   // a button about to switch off while it has the focus hands it on (to the other one, else the card's heading)
   if(pd&&ae===$("rvPrev"))(nd?$("rvTo"):$("rvNext")).focus({preventScroll:true});
@@ -580,17 +584,17 @@ function rvMark(){
 function rvSay(t){const r=$("rvSr");r.textContent="";setTimeout(()=>{r.textContent=t},30)}
 $("rvPrev").onclick=()=>rvStepBy(-1);
 $("rvNext").onclick=()=>rvStepBy(1);
-$("rvDrive").onclick=()=>mapGo("drive");
+$("rvDrive").onclick=()=>mapGo();
 $("rvMap").onclick=()=>openMap({});
 $("rvX").onclick=()=>rvClose();
 function mapSheet(s){$("mapSide").dataset.sheet=s;$("mGripT").textContent=s==="full"?"Show less of the directions":"Show more of the directions"}
 $("mGrip").onclick=()=>{const s=$("mapSide").dataset.sheet;mapSheet(s==="half"?"full":s==="full"?"peek":"half")};
 $("mZi").onclick=()=>mapZoomBy(1.4);
 $("mZo").onclick=()=>mapZoomBy(1/1.4);
-$("mFit").onclick=()=>{if(mapLeg())mapFitLeg();else mapFit()};
+$("mFit").onclick=mapFitView;
 $("bMap").onclick=()=>{if(mapOpen)closeMap("3d");else openMap({})};
 $("mapwrap").addEventListener("click",()=>{if(!openMap({}))$("mapwrap").blur()}); // (refused mid-race: don't keep focus, Enter and Space steer)
-$("mapwrap").addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&!mapOpen&&!(run&&run.phase!=="done")&&!race&&!fly&&!trans){e.preventDefault();e.stopPropagation();openMap({})}});
+$("mapwrap").addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&!mapOpen&&!run&&!race&&!fly&&!trans){e.preventDefault();e.stopPropagation();openMap({})}});
 
 /* ---------- pointer: tap a place, drag to pan, wheel / pinch to zoom ---------- */
 {const c=$("mapCv");
@@ -641,7 +645,7 @@ function mapKey(e){
     case"]":mapStepLeg(1);return;
     case"+":case"=":mapZoomBy(1.4);return;
     case"-":case"_":mapZoomBy(1/1.4);return;
-    case"0":if(mapLeg())mapFitLeg();else mapFit();return;
+    case"0":mapFitView();return;
     case"x":case"X":if(route)mapClear();return;
     case"m":case"M":setMuted(!muted);toast(muted?"Sound off":"Sound on");return;
   }
@@ -651,11 +655,12 @@ function mapKey(e){
 /* ---------- the page's data changed (a floor saved, seating loaded): draw it again, plan the route again ---------- */
 function mapRefresh(){
   if(!mapOpen)return;
-  const prevW=MAPV.w,prevM=MAPV.model,fit=mapSt.atFit,off=mapSt.li<0;
+  const prevW=MAPV.w,prevM=MAPV.model,fit=mapSt.atFit,off=!!(route&&route.plan)&&mapSt.li<0; // off: browsing away from the route
   mapRenderChrome();const fv=mapSt.from;mapFromOptions();if(mapSt.fromChosen&&[...$("mFrom").options].some(o=>o.value===fv)){mapSt.from=fv;$("mFrom").value=fv}
   if(mq.value.trim())mq.dispatchEvent(new Event("input"));
-  const d=route&&route.to||mapSt.dest;mapSt.hi=-1;
-  if(d&&route){const ok=routeTo(d,true,mapFromObj(mapSt.from));if(!ok){clearRoute();mapSay("The route no longer works: the floor changed.")}}
+  // the place as it is now (moved, renamed, the real seating instead of the sample), or gone
+  const d0=route&&route.to||mapSt.dest,d=freshDest(d0);mapSt.dest=d;mapSt.hi=-1;
+  if(d0&&route){const t=!d?d0.name+" isn't on the map any more.":routeTo(d,true,mapFromObj(mapSt.from))?"":"The route no longer works: the floor changed.";if(t){clearRoute();toast(t);mapSay(t)}} // (said on screen too: the route just vanished)
   mapRenderRoute();
   // the floor on screen: the one you browsed to, the same floor of the route, or (not touched yet) the one 3D opened on;
   // fitted again when it's another floor, a new size, or it was fitted before

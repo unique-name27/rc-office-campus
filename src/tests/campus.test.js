@@ -78,7 +78,9 @@ test('defaultArr follows SPEC §2', () => {
     'Finance': 'offices', 'Legal': 'offices', 'Executive': 'offices', 'Office of the CEO': 'offices', 'Corporate Counsel': 'offices',
     'People & HR': 'cubes', 'Accounting': 'cubes', 'Payroll': 'cubes', 'Procurement': 'cubes', 'Operations & Supply Chain': 'cubes', 'Quality': 'cubes', 'Facilities': 'cubes',
     'Sales & Marketing': 'hot', 'Customer Engineering': 'hot', 'Field Applications': 'hot', 'Support': 'hot', 'Business Development': 'hot',
-    'Digital Design': 'bench', 'Physical Design': 'bench', 'IT': 'bench', '': 'bench' };
+    'Digital Design': 'bench', 'Physical Design': 'bench', 'IT': 'bench', '': 'bench',
+    // "lab" and "hr" only as words
+    'Test Labs': 'lab', 'Laboratory Services': 'lab', 'HR': 'cubes', 'Collaboration Tools': 'bench', 'Global Labor': 'bench', 'Chrome': 'bench', 'Throughput': 'bench' };
   for (const [t, a] of Object.entries(cases)) assert.strictEqual(CAMPUS.defaultArr(t), a, t);
   for (const bad of [null, undefined, 7, {}, []]) assert.ok(ARR.includes(CAMPUS.defaultArr(bad)));
 });
@@ -463,6 +465,11 @@ test('sampleSeat: sample people take the assigned desks of a hand-drawn floor, a
   assert.deepEqual(CAMPUS.sampleSeat({ desks }, rows), out, 'deterministic');
   assert.equal(CAMPUS.sampleSeat({ desks }, out), out, 'people already at this floor’s desks stay put');
   assert.equal(CAMPUS.sampleSeat({ desks, zones: [{ id: 'z1', team: 'Alpha' }] }, rows), rows, 'with team areas too, LAYOUT seats people itself');
+  // desks left on automatic take their team's default, as LAYOUT does: a hot-desk team's desks stay open
+  const auto = desks.filter(d => d.arr !== 'hot').map(d => ({ id: d.id, x: d.x, z: d.z, a: 0, team: Number(d.id) > 12 ? 'Field Sales' : 'Design' }));
+  assert.equal(CAMPUS.sampleSeat({ desks: auto }, rows).length, 21, 'no teams map: every desk can be used');
+  const ts = CAMPUS.sampleSeat({ desks: auto }, rows, { 'field sales': { arr: 'hot' }, Design: { arr: 'bench' } });
+  assert.equal(ts.length, 11); assert(ts.every(p => Number(p.desk) <= 12), 'not the desks of a team whose default is hot desks (any case)');
 });
 
 test('sampleSeat: the same seating whatever the viewer\'s locale', () => {

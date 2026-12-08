@@ -47,14 +47,13 @@ async function connect() {
 const send = (method, params = {}) => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })) });
 const evalJS = async expr => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 600)); return r.result.result.value };
 const shot = async name => { const s = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(SHOTS, name + '.png'), Buffer.from(s.result.data, 'base64')) };
-// views: the overview, standing at a spot (walk: x, z, yaw, pitch), and the car's chase camera (drive: x, z, heading)
+// views: the overview, and the 3rd-person camera behind the car (drive: x, z, heading)
 const VIEWS = {
-  'B1-1': [['overview'], ['walk', 13, -3, 2.4, -.25], ['walk', -12, -9, 2.6, -.3], ['drive', 11.6, 6, 0]],
-  'B2-1': [['overview'], ['walk', 20, 0, 2.2, -.25], ['drive', 0, 10, 0]],
-  campus: [['overview'], ['walk', -36, 22, 2.6, -.2]],
+  'B1-1': [['overview'], ['drive', 13, -3, 2.4], ['drive', -12, -9, 2.6], ['drive', 11.6, 6, 0]],
+  'B2-1': [['overview'], ['drive', 20, 0, 2.2], ['drive', 0, 10, 0]],
+  campus: [['overview'], ['drive', -36, 22, 2.6]],
 };
 const pose = v => v[0] === 'overview' ? `__rc.flyTo('overview',.01)`
-  : v[0] === 'walk' ? `Object.assign(__rc.walker,{x:${v[1]},z:${v[2]},yaw:${v[3]},pitch:${v[4]}}),__rc.flyTo('walk',.01)`
   : `Object.assign(__rc.me,{x:${v[1]},z:${v[2]},h:${v[3]},camH:${v[3]},vx:0,vz:0,vF:0}),__rc.flyTo('drive',.01)`;
 // GPU time of n back-to-back frames of HD's own draw (post included when the quality level has it)
 const MEASURE = `(async n=>{const gl=__rc.renderer.getContext(),TQ=gl.getExtension('EXT_disjoint_timer_query_webgl2'),px=new Uint8Array(4);
@@ -70,7 +69,6 @@ try {
   let ok = false; for (let i = 0; i < 160; i++) { await sleep(250); try { if (await evalJS('!!(window.__rc&&window.__rc.WM)')) { ok = true; break } } catch (_) {} }
   if (!ok) throw new Error('the game never started');
   console.log('GPU:', await evalJS(`(()=>{const gl=__rc.renderer.getContext(),e=gl.getExtension('WEBGL_debug_renderer_info');return e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):''})()`));
-  await evalJS('__rc.applyStyle(0)');
   const keys = keyArgs.length ? keyArgs : Object.keys(VIEWS), perf = [];
   for (const key of keys) for (const mode of ['realtime', 'baked']) {
     await evalJS(`__rc.BAKE.enable(${mode === 'baked'}),__rc.enterWorld(${JSON.stringify(key)})`); await sleep(1800);

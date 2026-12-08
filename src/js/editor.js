@@ -1,8 +1,8 @@
-/* RC Campus v4 · EDITOR — the owner's floor editor (SPEC §8).
+/* RC Campus v4 · EDITOR — the floor editor (SPEC §8): admins save floors, coworkers send suggestions (mode "suggest").
    A full-screen overlay for drawing one floor: walls, glass, rooms, team areas and desks; lining up a real
    floor-plan image; importing CAD walls (DXF) and facilities desk coordinates. Written for facilities/HR people,
    not CAD experts: everything snaps, everything undoes, and nothing throws on messy data.
-   All pure logic lives in T (exposed as EDITOR._t for node tests). The DOM/canvas layer only runs inside open();
+   All pure logic lives in T (exposed as EDITOR._t: node tests; the directions map uses _t.normalize). The DOM/canvas layer only runs inside open();
    EDITOR.painter(ctx,S,env) lends the floor drawing (no editing overlay) to the directions map.
    Frame (SPEC): meters, origin = plate center, +x east, +z south; yaw a with forward = (-sin a, -cos a). */
 const EDITOR=(()=>{
@@ -32,11 +32,13 @@ const PRESETS=[
   {k:"stairs",label:"Stairs",type:"stairs",w:3,d:5,door:null}];
 const UNITS={in:.0254,ft:.3048,mm:.001,cm:.01,m:1};
 const UNIT_NAMES={in:"Inches",ft:"Feet",mm:"Millimeters",cm:"Centimeters",m:"Meters"};
-const PALETTE=["#3E7CB1","#8E6FBF","#D9822B","#2E9C7A","#C2456B","#5A9E3A","#B8860B","#2F8F9D","#A0522D","#6A5ACD","#CC5A71","#4F7A28"];
+// unlisted teams hash into this list: the same as CAMPUS and LAYOUT (each keeps a copy; change all three together)
+const PALETTE=["#C2456B","#2F8F9D","#3E7CB1","#5B8C3A","#D9822B","#8E6FBF","#16A085","#B8860B","#C0392B","#6A5ACD","#CC8A00","#1F8AC0",
+  "#B5527D","#4C9F50","#A0522D","#2E9C7A","#5D6DBE","#E06C3A","#7E5BA6","#A8742A","#3A9E9E","#B34F3A","#7A9A2E","#D4618C"];
 // same guesses as CAMPUS.defaultArr (SPEC §2); copied because EDITOR has no load-time dependencies
-const ARR_RULES=[[/lab|validation|characteri|reliab|failure|test floor|bring.?up|silicon val/i,"lab"],
+const ARR_RULES=[[/\blab(?:s?\b|orator)|validation|characteri|reliab|failure|test floor|bring.?up|silicon val/i,"lab"],
   [/financ|legal|exec|ceo|cfo|counsel/i,"offices"],
-  [/hr|people|account|payroll|procure|supply|operation|quality|facilit/i,"cubes"],
+  [/\bhr|people|account|payroll|procure|supply|operation|quality|facilit/i,"cubes"],
   [/sales|market|customer|field|support|business dev/i,"hot"]];
 const WALL_LAYER=/wall|a-wall|partition|ptn|glaz/i,GLASS_LAYER=/glaz|glass/i;
 const KINDS={room:"rooms",zone:"zones",desk:"desks",wall:"walls",glass:"glass"};
@@ -274,6 +276,7 @@ function presetRect(p,cx,cz,snapOn){
   return{x:r3(x0+p.w/2),z:r3(z0+p.d/2),w:p.w,d:p.d};
 }
 // Door gap: 1 m centered on the door side, 2 m for a lobby, none for elevators (closed doors) or solid rooms.
+// The painter draws lobbies dashed, since they have no walls.
 function roomOutline(r){
   const q=rectOf(r);
   const gap=r.door&&r.type!=="elevator"&&r.type!=="open"?(r.type==="lobby"?2:1):0;
@@ -759,7 +762,8 @@ const CSS=`
   #ed.ed-collapsed .ed-body{display:none}
   #ed.ed-collapsed .ed-sheet{border-bottom:0}
   #ed .ed-zoom{right:auto;left:8px;bottom:auto;top:8px}
-  #ed .ed-msg{top:56px}
+  #ed .ed-msg{top:56px;z-index:3}
+  #ed .ed-banner{top:56px}
 }
 @media (max-width:760px) and (min-height:521px){
   #ed .ed-props{align-self:end;max-height:58%;border-radius:14px 14px 0 0;border-bottom:0;border-left:0;border-right:0}
@@ -901,14 +905,17 @@ function makePainter(ctx,S,env){
     // rooms
     sp.rooms.forEach(r=>{
       const q=rectOf(r);if(!vis(q.x0,q.z0,q.x1,q.z1))return;
-      const col=ROOM_COLOR[r.type]||C.muted,a=toS(q.x0,q.z0),w=r.w*s,d=r.d*s,solid=!r.door&&r.type!=="open";
-      if(r.type!=="open"){ctx.globalAlpha=solid?.22:.07;ctx.fillStyle=col;ctx.fillRect(a[0],a[1],w,d);ctx.globalAlpha=1}
+      // walls as LAYOUT builds them: lobbies and door-less kitchens have none, a door-less office opens toward the plate centre
+      const col=ROOM_COLOR[r.type]||C.muted,a=toS(q.x0,q.z0),w=r.w*s,d=r.d*s;
+      const open=r.type==="open"||r.type==="lobby"||(r.type==="kitchen"&&!r.door);
+      const door=r.door||(r.type==="office"?(Math.abs(r.x)/sp.w>Math.abs(r.z)/sp.d?(r.x>0?"w":"e"):(r.z>0?"n":"s")):null),solid=!door&&!open;
+      if(!open){ctx.globalAlpha=solid?.22:.07;ctx.fillStyle=col;ctx.fillRect(a[0],a[1],w,d);ctx.globalAlpha=1}
       ctx.beginPath();
       if(r.type==="elevator"){ctx.moveTo(a[0],a[1]);ctx.lineTo(a[0]+w,a[1]+d);ctx.moveTo(a[0]+w,a[1]);ctx.lineTo(a[0],a[1]+d)}
       if(r.type==="stairs"){const along=r.w>=r.d,n=Math.min(40,Math.floor((along?r.w:r.d)/.3));for(let k=1;k<n;k++){const f=k/n;if(along){ctx.moveTo(a[0]+w*f,a[1]);ctx.lineTo(a[0]+w*f,a[1]+d)}else{ctx.moveTo(a[0],a[1]+d*f);ctx.lineTo(a[0]+w,a[1]+d*f)}}}
       ctx.strokeStyle=col;ctx.globalAlpha=.55;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1;
-      ctx.beginPath();segPath(roomOutline(r));
-      ctx.strokeStyle=col;ctx.lineWidth=clamp(.12*s,1.5,5);if(r.type==="open")ctx.setLineDash([5,4]);ctx.stroke();ctx.setLineDash([]);
+      ctx.beginPath();segPath(roomOutline(door===r.door?r:Object.assign({},r,{door})));
+      ctx.strokeStyle=col;ctx.lineWidth=clamp(.12*s,1.5,5);if(open)ctx.setLineDash([5,4]);ctx.stroke();ctx.setLineDash([]);
       if(r.type==="elevator"&&r.door){   // closed elevator doors: a thick 1 m bar in the middle of the door side
         const m={n:[r.x,q.z0],s:[r.x,q.z1],e:[q.x1,r.z],w:[q.x0,r.z]}[r.door],ax=r.door==="n"||r.door==="s",c=toS(m[0],m[1]);
         ctx.beginPath();ctx.moveTo(c[0]-(ax?.5*s:0),c[1]-(ax?0:.5*s));ctx.lineTo(c[0]+(ax?.5*s:0),c[1]+(ax?0:.5*s));ctx.lineWidth=clamp(.3*s,2.5,8);ctx.stroke();
@@ -1222,13 +1229,13 @@ function makeEditor(opts){
   function cycleSel(dir){
     const list=allItems();if(!list.length){announce("Nothing to select yet");return}
     const i=list.findIndex(s=>sameSel(s,S.sel));const n=list[(i<0?(dir>0?0:list.length-1):(i+dir+list.length)%list.length)];
-    if(S.tool!=="select"){S.tool="select";S.pending=null;S.mode=null;endChain(true)}
+    if(S.tool!=="select"||S.mode||S.pending){S.tool="select";S.pending=null;S.mode=null;endChain(true);setCursor()}   // leave CAD/plan move too
     setSel(n);const c=itemCenter(n);if(c&&!visibleW(c[0],c[1]))centerOn(c[0],c[1]);
   }
   function visibleW(x,z){const p=toS(x,z);return p[0]>=0&&p[1]>=0&&p[0]<=S.W&&p[1]<=S.H}
   function showRef(ref){
     if(!ref||!arrFor(ref))return;
-    if(S.tool!=="select")setTool("select");
+    if(S.tool!=="select"||S.mode||S.pending)setTool("select");
     setSel(ref);const c=itemCenter(ref);if(c)centerOn(c[0],c[1]);
     if(small())setCollapsed(false);
   }
@@ -1522,6 +1529,7 @@ function makeEditor(opts){
   /* ---------- dialogs ---------- */
   // dialog({title, body:[nodes], buttons:[{label,value,primary,danger,ref}]}) -> Promise<value|null>
   function dialog(o){
+    if(modal)modal.done(null);   // one at a time: an older one left open could never be closed (its caller reads null as cancel)
     return new Promise(res=>{
       const prev=doc.activeElement,id="ed-dlg-"+(++uid);
       const btns=(o.buttons||[{label:"OK",value:true,primary:true}]).map(b=>{const el=h("button",{class:(b.primary?"primary":"tb")+(b.danger?" ed-danger":""),type:"button",text:b.label,onclick:()=>done(b.value)});if(b.ref)b.ref(el);return el});
@@ -1554,6 +1562,7 @@ function makeEditor(opts){
   /* ---------- save / cancel / close ---------- */
   async function save(){
     if(S.saving||!S.alive||modal)return;
+    if(S.busy){flash(`Wait for the file to finish loading, then ${SUGGEST?"send":"save"}.`);return}   // saving now would drop the plan or drawing
     if(S.drag)cancelDrag();
     endChain(true);
     const savedJs=json(),spec=finalize(S.spec,{key:S.spec.key});   // the state this save writes
@@ -1701,7 +1710,8 @@ function makeEditor(opts){
     if(!S.alive)return;
     const layers=dxfLayers(dxf);
     if(!layers.length){
-      await dialog({title:"No walls found",body:[para(str(dxf&&dxf.note)&&dxf.error?str(dxf.note):"That file has no lines we can turn into walls. Check that it's an ASCII DXF export of the floor plan (not a DWG or a PDF).")]});
+      await dialog({title:"No walls found",body:[para(dxf&&dxf.error&&str(dxf.note)?str(dxf.note):arr(dxf&&dxf.inserts).length?`The drawing has no loose lines, only ${plural(dxf.inserts.length,"block reference")}, so its walls are probably inside blocks or an external reference (xref), which aren't read. In CAD, bind and explode them, then export the DXF again.`:
+        "That file has no lines we can turn into walls. Check that it's an ASCII DXF export of the floor plan (not a DWG or a PDF).")]});
       return;
     }
     const u=dxfUnit(dxf,S.spec.w);
@@ -1729,6 +1739,7 @@ function makeEditor(opts){
       para(`${file.name} · ${plural(arr(dxf.segments).length,"line")} on ${plural(layers.length,"layer")}`,"ed-note"),
       h("div",{class:"ed-fld"},h("label",{for:"ed-dxf-unit",text:"Drawing units"}),unitSel,para(u.how==="file"?"Read from the drawing.":"The drawing doesn't say, so this is a guess. Check that the size below looks right.","ed-hint")),
       h("div",{class:"ed-fld"},h("span",{class:"ed-lab",text:"Layers to turn into walls"}),list,para("Layers named glazing or glass become glass partitions. Furniture and text layers are usually best left off.","ed-hint")),
+      arr(dxf.inserts).length?para(`${plural(dxf.inserts.length,"block reference")} (doors, furniture or xrefs) aren't read. If walls are missing, bind and explode them in CAD and export again.`,"ed-hint"):null,
       sizeEl,rep],
       buttons:[{label:"Cancel",value:null},{label:"Add walls",value:"add",primary:true,ref:el=>{addBtn=el}}]});
     upd();
@@ -1903,7 +1914,8 @@ function makeEditor(opts){
       fld("Name",txtIn("room-name",()=>r().name,(v,lv)=>set(o=>{o.name=lv?v:str(v)},lv?"room-name:"+i:null),{ph:ROOM_NAME[type]}),"Shown on the sign over the door."),
       fld(type==="elevator"?"Doors face":"Door",segIn("room-door","Door side",[["n","North"],["s","South"],["e","East"],["w","West"]].concat(type==="elevator"?[]:[["none","None"]]),
         ()=>r().door||"none",v=>set(o=>{o.door=v==="none"?null:v})),
-        type==="elevator"?"Cars ride by stopping on the pad in front of these doors.":"None makes it a solid block nobody can drive into.")];
+        type==="elevator"?"Cars ride by stopping on the pad in front of these doors.":type==="office"?"None puts the door on the side facing the middle of the floor.":
+        type==="kitchen"?"None leaves it an open area with no walls.":type==="lobby"||type==="open"?"It has no walls, so cars can drive in from any side.":"None makes it a solid block nobody can drive into.")];
     if(type==="conf")kids.push(fld("Seats",numIn("room-seats",()=>r().seats,v=>set(o=>{if(v==null)delete o.seats;else o.seats=Math.round(v)}),{min:1,max:80,step:"1",empty:true}),"Leave empty to fit the table to the room."));
     if(type==="office"){
       const err=h("p",{class:"ed-hint ed-warn",id:"ed-office-err"});
@@ -2221,6 +2233,7 @@ function makeEditor(opts){
   on(win,"keydown",onKey,true);on(win,"keyup",onKey,true);
   on(win,"resize",resize);
   on(win,"blur",()=>{S.space=false;setCursor()});
+  on(win,"beforeunload",e=>{if(S.alive&&(S.dirty||S.saving)){e.preventDefault();e.returnValue=true}});   // closing or reloading the tab would drop unsaved edits
   if(win.ResizeObserver){ro=new win.ResizeObserver(()=>resize());ro.observe(stage)}
   if(win.MutationObserver){mo=new win.MutationObserver(()=>invalidate());mo.observe(doc.documentElement,{attributes:true,attributeFilter:["data-theme","class","style"]})}
   const mq=win.matchMedia&&win.matchMedia("(prefers-color-scheme: dark)");

@@ -27,7 +27,7 @@ function enter(){
 
 /* ---------- faces of every registered instance, with the flags that keep hidden faces out of the atlas ---------- */
 // box faces in BoxGeometry's order (+x -x +y -y +z -z): the face's (u, v) extent from the box size
-const BOXF=[[2,1],[2,1],[0,2],[0,2],[0,1],[0,1]],NRM=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+const BOXF=[[2,1],[2,1],[0,2],[0,2],[0,1],[0,1]];
 function collect(m,kind){
   const out=[],solid=kind==='floor'?(m.rooms||[]).filter(r=>r.solid&&r.type!=='open'&&r.w>0&&r.d>0):[];
   const sealed=(x0,x1,z0,z1)=>solid.some(r=>x0>r.x-r.w/2+.02&&x1<r.x+r.w/2-.02&&z0>r.z-r.d/2+.02&&z1<r.z+r.d/2-.02);
@@ -116,7 +116,7 @@ function variant(base,kind,lm,K,vars){
 // floors light up as soon as they are entered. (A build with --inline-bakes carries them in the page as data URLs instead.)
 // A world whose images can't be loaded keeps realtime Studio light and tries again on its next visit; one whose images
 // arrive but can't be decoded (no AVIF in this browser) stays realtime.
-const BM_OPTS={imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'};
+const BM_OPTS={premultiplyAlpha:'none',colorSpaceConversion:'none'}; // no imageOrientation: its old 'none' is deprecated, and a browser that rejected it would never use the bakes
 const files=new Map();
 function bytes(name){ // a file's bytes, fetched once per page; a failed download is forgotten so a later visit tries again
   if(files.has(name))return files.get(name);
@@ -142,7 +142,7 @@ async function decode(src){
   const t=new THREE.Texture(bm);t.flipY=false;t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;t.needsUpdate=true;return t;
 }
 function textures(key,r){
-  if(texCache.has(key))return texCache.get(key);
+  if(texCache.has(key)){const p=texCache.get(key);texCache.delete(key);texCache.set(key,p);return p} // a hit moves to the back: the oldest-used world is the one evicted
   const p=Promise.all([decode(r.f),r.a?decode(r.a):null]).then(([f,a])=>{f.generateMipmaps=true;f.minFilter=THREE.LinearMipmapLinearFilter;if(a){a.generateMipmaps=false;a.minFilter=THREE.LinearFilter}return{f,a}});
   texCache.set(key,p);p.catch(()=>{if(texCache.get(key)===p)texCache.delete(key)});
   if(texCache.size>3){const [k0,p0]=texCache.entries().next().value;texCache.delete(k0);p0.then(t=>{for(const x of [t.f,t.a])if(x){if(x.image&&x.image.close)x.image.close();x.dispose()}}).catch(()=>{})}

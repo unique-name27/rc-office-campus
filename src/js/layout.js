@@ -10,12 +10,15 @@ const LAYOUT=(()=>{
   const H=3.0,T_EXT=0.3,T_INT=0.15,T_GLASS=0.08,T_PART=0.06,H_PART=1.3;
   const CHAIR_OFF=0.36;   // chair center sits this far behind the desk's sitter edge (pods: 1.15 - 0.79)
   const STAND=0.6;        // a visitor stands this far behind the chair
-  const KB=0.28;          // kick-ramp back face length (floor-walk.html)
-  const DOOR_W=1.0,LOBBY_DOOR=2.0;
+  const KB=0.28;          // kick-ramp back face length
+  const DOOR_W=1.0;
   const WALK_CLR=0.35;    // dest standing points stay this far from walker blocks
   const GRID=0.25,REACH_CLR=0.32;   // internal reachability grid (a bit stricter than NAV/tests)
   const LED=["#39D98A","#3DA5FF","#FFB547","#FF5C7A","#B26BFF"];
-  const PALETTE=["#3E7CB1","#8E6FBF","#D9822B","#2E9C7A","#C2456B","#5B8C3A","#B8860B","#2F7F8F","#A0522D","#6A5ACD","#C0392B","#16A085"];
+  // fallback team colors: the same list, in the same order, as CAMPUS and EDITOR (keep all three in step), so a team
+  // without a color in the teams map hashes to one color on the map, the signs and the 3D floor
+  const PALETTE=["#C2456B","#2F8F9D","#3E7CB1","#5B8C3A","#D9822B","#8E6FBF","#16A085","#B8860B","#C0392B","#6A5ACD","#CC8A00","#1F8AC0",
+    "#B5527D","#4C9F50","#A0522D","#2E9C7A","#5D6DBE","#E06C3A","#7E5BA6","#A8742A","#3A9E9E","#B34F3A","#7A9A2E","#D4618C"];
   const NEUTRAL="#CFCAB9";
   const HEX=/^#[0-9a-fA-F]{6}$/;
   const ROOM_TYPES=["conf","office","phone","kitchen","lab","restroom","stairs","elevator","lobby","server","storage","mail","wellness","open"];
@@ -316,6 +319,7 @@ const LAYOUT=(()=>{
         else if(T!=="lobby"&&!(T==="kitchen"&&!door))shell(F,U,V,wallKind,wt,DOOR_W,true);
       }
       let sub=ROOM_SUB[T]||"",standU=0,standV=hv+0.9,tgtV=hv,kind=AMENITY.has(T)?"amenity":"room",did="room:"+r.id;
+      if(low(sub)===low(r.name))sub="";   // a room named for its type ("Stairs") gets no second line saying it again
       if(open){standV=0;tgtV=0}
       const inner=!solid;   // furniture gets colliders only when you can get inside
       if(T==="conf"){
@@ -334,7 +338,7 @@ const LAYOUT=(()=>{
         const pk=kitchen(F,U,V,!!door);
         if(!kitchenDone){kitchenDone=true;did="kitchen";M.kitchen={x:r3(r.x),z:r3(r.z),pickup:{x:r3(pk[0]),z:r3(pk[1]),r:0.9}};
           roomDests.push({id:did,kind,name:r.name,sub,x:pk[0],z:pk[1],tx:pk[2],tz:pk[3],pickup:true});
-          sign([r.name,sub],r.x,2.9,r.z,.5,null);return}
+          sign([r.name,sub],r.x,2.9,r.z,sub?.5:.36,null);return}
       }else if(T==="elevator"){
         fitem(F,"elevdoor",0,hv+0.06,2,0,clamp(U-0.6,0.8,1.6),.1,2.2);
         const px=F.x(0,hv+1.3),pz=F.z(0,hv+1.3);
@@ -363,7 +367,7 @@ const LAYOUT=(()=>{
         if(U>=2.4){fitem(F,"plant",hu-0.4,-hv+0.45,0,0,.5,.5,1.1);if(inner)post(F.x(hu-0.4,-hv+0.45),F.z(hu-0.4,-hv+0.45),.22,7,1)}
         if(inner)brect(fbox(F,0,v,2,sw,.85),7,1);
       }
-      sign([r.name,sub],r.x,2.9,r.z,.5,null);
+      sign([r.name,sub],r.x,2.9,r.z,sub?.5:.36,null); // (one line: a shorter sprite keeps the title the same size as on two-line signs)
       roomDests.push({id:did,kind,name:r.name,sub,x:F.x(standU,standV),z:F.z(standU,standV),tx:F.x(0,tgtV),tz:F.z(0,tgtV)});
     }
 
@@ -474,7 +478,7 @@ const LAYOUT=(()=>{
       return nu*nv;
     }
     const FILL={
-      // pods of 6: two rows of 3 back to back with a divider panel (floor-walk.html geometry)
+      // pods of 6: two rows of 3 back to back with a divider panel
       bench(c){
         const pod=(u,v)=>{
           const G=c.F.sub(u,v,0);

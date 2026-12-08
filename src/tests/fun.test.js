@@ -8,7 +8,7 @@ function test(name, fn) { try { fn(); pass++ } catch (e) { fail++; console.log('
 
 const D = CAMPUS.demo(LAYOUT), KEYS = Object.keys(D.floors), MODELS = {};
 for (const k of KEYS) MODELS[k] = LAYOUT.build(D.floors[k], D.rosters[k] || [], D.campus.teams);
-// the game's question: is this spot open floor? (no wall, post, desk or table within .3 m, like walkBlocked)
+// the game's question: is this spot open floor? (no wall, post, desk or table within .3 m, like the game's spotFree)
 const colliders = m => [...(m.blocks || []), ...(m.posts || [])].filter(c => c.m & 5);
 const touches = (c, x, z, r) => { if (c.r != null) return Math.hypot(x - c.x, z - c.z) < r + c.r; const cx = Math.max(c.x0, Math.min(c.x1, x)), cz = Math.max(c.z0, Math.min(c.z1, z)); return Math.hypot(x - cx, z - cz) < r };
 const freeOf = m => { const cols = colliders(m); return (x, z) => !cols.some(c => touches(c, x, z, .3)) };

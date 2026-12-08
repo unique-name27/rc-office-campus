@@ -1,19 +1,17 @@
-<title>Floor 4 Walkthrough</title>
+<title>RC Office Campus</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: full-bleed WebGL campus. Overview has two levels: the campus (two buildings, pick a floor) and one floor's diorama.
    Drive = tool bar (top), minimap (top-right), speedo (bottom-right), route status (top-center), pedals + stick on touch.
-   The UI theme follows the chosen 3D style (light or dark). */
+   The UI is always light (one look: Studio). */
 :root{
-  --ground:#EEF0EA; --ink:#1F2421; --muted:#5D655F; --glass:rgba(250,251,248,.88); --glass2:rgba(250,251,248,.97);
+  --ground:#DDE4EA; --ink:#1F2421; --muted:#5D655F; --glass:rgba(250,251,248,.88); --glass2:rgba(250,251,248,.97);
   --line:rgba(31,36,33,.14); --accent:#E4572E; --on-accent:#fff; --chip:#F1F2EE; --btn:#fff; --warn:#B4541A;
   --display:"Archivo",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
   color-scheme:light;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ground:#07071A;--ink:#EEF0F7;--muted:#A3ABBE;--glass:rgba(14,15,32,.8);--glass2:rgba(14,15,32,.96);--line:rgba(255,255,255,.16);--chip:rgba(255,255,255,.08);--btn:rgba(255,255,255,.06);--warn:#FFB27A;color-scheme:dark}}
-:root[data-theme="dark"]{--ink:#EEF0F7;--muted:#A3ABBE;--glass:rgba(14,15,32,.8);--glass2:rgba(14,15,32,.96);--line:rgba(255,255,255,.16);--chip:rgba(255,255,255,.08);--btn:rgba(255,255,255,.06);--warn:#FFB27A;color-scheme:dark}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
 body{background:var(--ground);color:var(--ink);font-family:var(--display);overflow:hidden;-webkit-tap-highlight-color:transparent}
@@ -26,7 +24,7 @@ button,input,select{font-family:inherit}
 .glass{background:var(--glass);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .hud{transition:opacity .35s}
 body[data-fly="1"] .hud{opacity:0;pointer-events:none}
-body[data-mode="overview"] .no-o,body[data-mode="drive"] .no-d,body[data-mode="walk"] .no-w,body[data-world="campus"] .no-c,body[data-world="floor"] .no-f{display:none!important}
+body[data-mode="overview"] .no-o,body[data-mode="drive"] .no-d,body[data-world="campus"] .no-c{display:none!important}
 .phone{display:none!important}
 kbd{font:500 10px var(--mono);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px;background:transparent}
 .vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -51,13 +49,12 @@ kbd{font:500 10px var(--mono);color:var(--muted);border:1px solid var(--line);bo
 /* start card */
 #start{position:fixed;z-index:5;left:max(14px,env(safe-area-inset-left,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));width:min(430px,calc(100vw - 28px));padding:16px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 96px);overflow:auto;box-sizing:border-box}
 .kick{font:500 11px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-/* while driving or walking the start card is the options card: docked under the toolbar, faded while you move */
+/* while driving the start card is the options card: docked under the toolbar, faded while you move */
 body:not([data-mode="overview"]) #start{top:calc(64px + env(safe-area-inset-top,0px));bottom:auto;width:min(340px,calc(100vw - 28px));max-height:calc(100vh - 160px);padding:12px 14px;gap:8px;transition:opacity .25s}
 body[data-opts="0"]:not([data-mode="overview"]) #start,body[data-find="1"]:not([data-mode="overview"]) #start{display:none}
 body.moving:not([data-mode="overview"]) #start:not(:hover):not(:focus-within){opacity:.45}
 #start .opth{align-items:center}#start .opth .tb{min-height:26px;padding:3px 8px}
-.fl.out{min-width:64px}
-@media (min-width:761px) and (max-width:1180px){body:not([data-mode="overview"]):not([data-opts="0"]):not([data-find="1"]) #status{left:370px;transform:none;max-width:calc(100vw - 370px - 250px)}}
+@media (min-width:761px) and (max-width:1180px){body:not([data-mode="overview"]):is(:not([data-opts="0"]),[data-find="1"]) #status{left:370px;transform:none;max-width:calc(100vw - 370px - 250px)}}
 /* coins and the power-up running down: a pill beside the place name */
 .funp{display:flex;align-items:center;gap:6px;padding:5px 10px 5px 6px;flex:none;font:800 15px var(--display);min-height:32px;box-sizing:border-box}
 .funp .ic svg{width:24px;height:24px;display:block}
@@ -86,12 +83,10 @@ body.moving:not([data-mode="overview"]) #start:not(:hover):not(:focus-within){op
 .chip{font:500 12px var(--display);padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--btn);color:var(--ink);cursor:pointer}
 .chip[aria-pressed="true"],.chip[aria-checked="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.keys{font:400 11px var(--mono);color:var(--muted);line-height:1.6}
 .fls{display:flex;gap:4px}
 .fl{min-width:36px;min-height:32px;border-radius:8px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:700 12px var(--display);cursor:pointer;padding:0 8px}
 .fl:hover{border-color:var(--accent)}
 .fl[aria-current="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
-.fl .you{margin-left:4px}
 .sugg{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.sugg li{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--btn)}
 .sugg .st{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.sugg .m{font:500 11px var(--mono);color:var(--muted)}.sugg q{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
 #bAv .ai{font-size:15px;line-height:1}
@@ -130,7 +125,7 @@ body.moving:not([data-mode="overview"]) #start:not(:hover):not(:focus-within){op
 #legend span em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #legend i{width:10px;height:10px;border-radius:2px;flex:none}
 #legend b{font:400 11px var(--mono);color:var(--muted);margin-left:auto}
-/* style popover */
+/* My look popover */
 #mePop{position:fixed;z-index:8;top:calc(64px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(520px,calc(100vw - 24px));padding:14px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;background:var(--glass2)}
 #mePop{max-height:calc(100vh - 76px - env(safe-area-inset-top,0px));overflow:auto;gap:8px}
 #mePop .lbl{margin-top:2px}
@@ -164,10 +159,6 @@ body.animal #tDriftTag{display:none}
 #look{position:fixed;z-index:5;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:9px 14px;min-width:200px;max-width:calc(100vw - 40px);box-sizing:border-box;text-align:center}
 #look .n{font-weight:800;font-size:15px}
 #look .m{font:400 12px var(--mono);color:var(--muted);margin-top:2px}
-#cross{position:fixed;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;pointer-events:none;z-index:4}
-#cross:before,#cross:after{content:"";position:absolute;background:var(--ink);opacity:.7}
-#cross:before{left:6px;top:0;width:2px;height:14px}
-#cross:after{top:6px;left:0;height:2px;width:14px}
 #count{position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;pointer-events:none;font:800 min(30vw,190px)/1 var(--display);color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.25),0 0 40px rgba(0,0,0,.35)}
 #toast{position:fixed;z-index:9;left:50%;top:calc(112px + env(safe-area-inset-top,0px));transform:translateX(-50%);padding:8px 14px;font:600 13px var(--display);max-width:calc(100vw - 32px);box-sizing:border-box;text-align:center;transition:opacity .25s;background:var(--glass2);pointer-events:none}
 #toast[data-show="0"]{opacity:0}
@@ -204,7 +195,6 @@ body.animal #tDriftTag{display:none}
 .tbl input[type=color]{width:34px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:none}
 .tscroll{overflow:auto;max-height:280px;border:1px solid var(--line);border-radius:8px}
 .prob{font:400 12px var(--mono);color:var(--warn);line-height:1.5;margin:0;padding-left:18px}
-.ok{color:var(--muted);font-size:13px}
 .stat{font:700 22px var(--display);font-variant-numeric:tabular-nums}
 .stats{display:flex;gap:18px;flex-wrap:wrap}
 .stats div{display:flex;flex-direction:column}
@@ -234,7 +224,7 @@ body.animal #pDrift{display:none}body.animal #pBoost{grid-column:1/3}
 body.touch #speedo{right:auto;bottom:auto;left:max(12px,env(safe-area-inset-left,0px));top:calc(64px + env(safe-area-inset-top,0px));min-width:112px;padding:6px 10px}
 body.touch #speedo .v{font-size:26px}
 body.touch #speedo .tags{display:none}
-@media (min-width:761px){body.touch[data-opts="1"]:not([data-mode="overview"]):not([data-find="1"]) #speedo{left:calc(368px + env(safe-area-inset-left,0px))}}
+@media (min-width:761px){body.touch:is([data-opts="1"],[data-find="1"]):not([data-mode="overview"]) #speedo{left:calc(368px + env(safe-area-inset-left,0px))}}
 @media (min-width:761px){body.touch[data-mode="drive"] #start{max-height:calc(100vh - 236px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}}
 body.touch #status{top:calc(250px + env(safe-area-inset-top,0px))}
 body.touch #toast{top:calc(176px + env(safe-area-inset-top,0px))}
@@ -270,7 +260,7 @@ body.touch #help{display:none}
 /* directions map: the page opens on the floor plan (the editor's look) with "Where to?", the route drawn on it and the way
    there step by step. 3D (drive / overview, or See it in 3D: the steps beside the overview) is one tap away; G or the Map button brings the map back. */
 #mapScr{position:fixed;inset:0;z-index:11;background:var(--ground);color:var(--ink);display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"top top" "side stage"}
-body[data-map="1"] :is(#stage,#bar,#start,#rv,#side,#panel,#mePop,#mapwrap,#status,#speedo,#look,#help,#elev,#touch,#result,#tip,#cross,#count,#scan,#vig){visibility:hidden}
+body[data-map="1"] :is(#stage,#bar,#start,#rv,#side,#panel,#mePop,#mapwrap,#status,#speedo,#look,#help,#elev,#touch,#result,#tip,#count,#scan,#vig){visibility:hidden}
 body[data-map="1"] #toast{z-index:12}
 .mtop{grid-area:top;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
 .mbrand{line-height:1.15;min-width:0;flex:1}
@@ -283,7 +273,7 @@ body[data-map="1"] #toast{z-index:12}
 #mres{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto}#mres:empty{display:none}
 #mres li button{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;flex-direction:column;gap:1px;padding:7px 8px;border-radius:6px;font-size:13px}
 #mres li button:hover,#mres li button[aria-selected="true"]{background:var(--chip)}#mres li button[aria-selected="true"]{box-shadow:inset 3px 0 0 var(--accent)}
-#mresMsg{margin:6px 2px 0;font-size:13px}
+#mresMsg,#start #wresMsg,#findMsg{margin:6px 2px 0;font-size:13px}
 #mres li button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 #mres .rn{font-weight:700;display:flex;gap:6px;align-items:center}#mres .rm{font-family:var(--mono);font-size:11px;color:var(--muted)}
 #mres .kd{font:500 10px var(--mono);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px}
@@ -315,7 +305,7 @@ body[data-rview="1"][data-mode="overview"] :is(#start,#side,#bTimes),body[data-f
 #rvSteps h3 button{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
 #rvSteps h3 button:hover{text-decoration-color:var(--accent)}#rvSteps h3 button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:760px){#rv{right:max(14px,env(safe-area-inset-right,0px));width:auto;max-height:min(50vh,440px);padding:12px 14px;gap:8px;background:var(--glass2)}#rv .mto{font-size:16px}#rvKeys{display:none}}
-@media (max-width:760px) and (max-height:520px){#rv{max-height:calc(100vh - 70px - env(safe-area-inset-bottom,0px))}}
+@media (max-width:760px) and (max-height:520px){#rv{right:auto;width:min(320px,calc(50vw - 14px));max-height:calc(100vh - 70px - env(safe-area-inset-bottom,0px))}} /* a landscape phone: a side column, as on the map */
 #mBanner{font-size:12px;line-height:1.4;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 8px}
 .mfoot{margin-top:auto;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;font-size:12px}
 .mchk{display:flex;gap:6px;align-items:center;cursor:pointer;color:var(--muted)}.mchk input{accent-color:var(--accent);margin:0;width:16px;height:16px}
@@ -338,7 +328,7 @@ body[data-rview="1"][data-mode="overview"] :is(#start,#side,#bTimes),body[data-f
 #mapwrap{cursor:pointer}#mapwrap:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:760px){
   #mapScr{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"top" "stage" "side"}
-  #mq,.mfrom select,#wq{font-size:16px} /* (iPhone Safari zooms into smaller text fields) */
+  #mq,.mfrom select,#wq,#q{font-size:16px} /* (iPhone Safari zooms into smaller text fields) */
   #mapSide{border-right:0;border-top:1px solid var(--line);max-height:46vh;max-height:46dvh;padding:6px max(14px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));gap:8px}
   #mapSide[data-sheet="peek"]{max-height:172px}
   #mapSide[data-sheet="full"]{max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px)}
@@ -358,7 +348,6 @@ body[data-rview="1"][data-mode="overview"] :is(#start,#side,#bTimes),body[data-f
 
 <div id="stage" aria-label="3D campus you can drive an RC car around"></div>
 <div class="ov" id="scan" hidden></div><div class="ov" id="vig" hidden></div>
-<div id="cross" class="no-o no-d"></div>
 
 <header id="bar">
   <div class="brand glass"><b id="brandT">San Jose campus</b><span id="brandS">RC office</span></div>
@@ -366,15 +355,15 @@ body[data-rview="1"][data-mode="overview"] :is(#start,#side,#bTimes),body[data-f
   <nav class="tools glass hud" aria-label="Controls">
     <button class="tb no-o" id="bOpts" type="button" aria-expanded="true" aria-controls="start">Options <kbd>Esc</kbd></button>
     <button class="tb no-o" id="bOver" type="button">Overview <kbd>O</kbd></button>
-    <button class="tb no-d no-w no-c" id="bUp" type="button">Campus <kbd>O</kbd></button>
-    <button class="tb no-w" id="bAv" type="button" title="Switch between the RC car, the dog and the cat">Car <kbd>P</kbd></button>
-    <button class="tb no-o no-w" id="bCam" type="button">3rd person <kbd>V</kbd></button>
-    <button class="tb no-o no-w no-c" id="bRun" type="button">Coffee run <kbd>Enter</kbd></button>
+    <button class="tb no-d no-c" id="bUp" type="button">Campus <kbd>O</kbd></button>
+    <button class="tb" id="bAv" type="button" title="Switch between the RC car, the dog and the cat">Car <kbd>P</kbd></button>
+    <button class="tb no-o" id="bCam" type="button">3rd person <kbd>V</kbd></button>
+    <button class="tb no-o no-c" id="bRun" type="button">Coffee run <kbd>Enter</kbd></button>
     <button class="tb" id="bMap" type="button" title="The floor map with step-by-step directions (G)">Map <kbd>G</kbd></button>
     <button class="tb" id="bFind" type="button" aria-expanded="false">Find <kbd>/</kbd></button>
     <button class="tb" id="bSound" type="button" aria-pressed="true">Sound <kbd>M</kbd></button>
-    <button class="tb no-d no-w" id="bSetup" type="button" hidden>Set up</button>
-    <button class="tb phone no-d no-w" id="bTimes" type="button" aria-expanded="false">Times</button>
+    <button class="tb no-d" id="bSetup" type="button" hidden>Set up</button>
+    <button class="tb phone no-d" id="bTimes" type="button" aria-expanded="false">Times</button>
   </nav>
 </header>
 
@@ -383,13 +372,14 @@ body[data-rview="1"][data-mode="overview"] :is(#start,#side,#bTimes),body[data-f
   <div class="lbl opth"><span>Play as</span><button class="tb no-o" id="optsHide" type="button" title="Hide this card (Esc brings it back)">Hide <kbd>Esc</kbd></button></div>
   <div class="avs"><div class="avr" id="avChips" role="radiogroup" aria-label="Play as"></div><button class="chip paintb" id="paintB" type="button"><span class="dot" aria-hidden="true"></span>Color</button></div>
   <div class="lbl"><label for="wq">Where to?</label></div>
-  <div class="where" id="whereBox" data-open="0">
+  <div class="where">
     <input id="wq" type="search" placeholder="A name, team, room or floor…" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="wres">
     <ul id="wres" role="listbox" aria-label="Places to go"></ul>
+    <p class="note" id="wresMsg" hidden></p>
   </div>
   <div class="row gorow"><button class="tb surprise" id="surprise" type="button"><span aria-hidden="true">🎲</span> Surprise me</button><button class="primary" id="go" type="button">Let's go</button></div>
   <div id="banner" hidden></div>
-  <div class="row" id="stLinks"><button class="lnk" id="myDesk" type="button" hidden>Route to my desk</button><button class="lnk" id="myLook" type="button" hidden>My look</button><button class="lnk no-c" id="planT" type="button" hidden>Hide floor plan</button><button class="lnk no-c" id="suggestB" type="button" hidden>Suggest a change to this floor</button><button class="lnk" id="bSetup2" type="button" hidden>Set up the campus</button></div>
+  <div class="row"><button class="lnk" id="myDesk" type="button" hidden>Route to my desk</button><button class="lnk" id="myLook" type="button" hidden>My look</button><button class="lnk no-c" id="planT" type="button" hidden>Hide floor plan</button><button class="lnk no-c" id="suggestB" type="button" hidden>Suggest a change to this floor</button><button class="lnk" id="bSetup2" type="button" hidden>Set up the campus</button></div>
 </section>
 
 <section id="rv" class="glass hud" hidden aria-labelledby="rvTo">
@@ -404,7 +394,7 @@ body[data-rview="1"][data-mode="overview"] :is(#start,#side,#bTimes),body[data-f
   <div id="rvSr" class="vh" aria-live="polite"></div>
 </section>
 
-<aside id="side" class="glass hud no-d no-w" aria-label="Coffee run times and who's here">
+<aside id="side" class="glass hud no-d" aria-label="Coffee run times and who's here">
   <h2 id="boardH">Fastest coffee runs</h2>
   <ol class="list" id="board"></ol>
   <p class="note" id="boardNote"></p>
@@ -417,6 +407,7 @@ body[data-rview="1"][data-mode="overview"] :is(#start,#side,#bTimes),body[data-f
   <div><div class="kick" id="findK">San Jose campus</div><h2 id="findH">Find a person or room</h2></div>
   <input id="q" type="search" placeholder="Name, team, room or desk…" autocomplete="off" aria-label="Search people and rooms" aria-controls="results">
   <ul id="results" role="listbox" aria-label="Search results"></ul>
+  <p class="note" id="findMsg" hidden></p>
   <div class="pick" id="pick" hidden>
     <div><div class="n" id="pickN"></div><div class="m" id="pickM"></div></div>
     <div class="row"><button class="primary" id="pRoute" type="button">Show route</button><button class="tb" id="pRace" type="button">Race there</button><button class="tb" id="pView" type="button">See floor</button><button class="tb" id="pMe" type="button" hidden>This is me</button></div>
@@ -450,7 +441,7 @@ body[data-rview="1"][data-mode="overview"] :is(#start,#side,#bTimes),body[data-f
 
 <div id="mapwrap" class="glass hud no-o" role="button" tabindex="0" aria-label="Open the directions map (G)" title="Open the directions map (G)"><canvas id="map" width="440" height="280" aria-hidden="true"></canvas><div class="cap"><span id="mapCap">Top view</span><span id="coords">—</span></div></div>
 <div id="status" class="glass hud no-o" hidden></div>
-<div id="speedo" class="glass hud no-o no-w"><div><span class="v" id="spd">0</span><span class="u">km/h</span></div><div class="meter" aria-hidden="true"><i id="boostBar"></i></div><div class="meter sk" aria-hidden="true"><i id="skillBar"></i></div><div class="tags"><span id="tBoostTag">Boost</span><span id="tDriftTag">Drift</span><span id="tAirTag">Air</span><span id="tSkillTag">Turbo</span></div></div>
+<div id="speedo" class="glass hud no-o"><div><span class="v" id="spd">0</span><span class="u">km/h</span></div><div class="meter" aria-hidden="true"><i id="boostBar"></i></div><div class="meter sk" aria-hidden="true"><i id="skillBar"></i></div><div class="tags"><span id="tBoostTag">Boost</span><span id="tDriftTag">Drift</span><span id="tAirTag">Air</span><span id="tSkillTag">Turbo</span></div></div>
 <div id="look" class="glass hud no-o" hidden><div class="n" id="lookName"></div><div class="m" id="lookMeta"></div></div>
 <div id="help" class="glass hud no-o"></div>
 <section id="elev" class="glass hud no-o" hidden aria-labelledby="elevK">
@@ -460,21 +451,21 @@ body[data-rview="1"][data-mode="overview"] :is(#start,#side,#bTimes),body[data-f
 </section>
 
 <div id="touch" class="hud" aria-hidden="true">
-  <div id="joy" class="glass"><span class="hint" id="joyHint">Steer</span><i id="knob"></i></div>
+  <div id="joy" class="glass"><span class="hint">Steer</span><i id="knob"></i></div>
   <div class="pedals">
-    <button class="pd" id="pJump" type="button">Jump</button>
-    <button class="pd" id="pDrift" type="button">Drift</button>
-    <button class="pd" id="pBoost" type="button">Boost</button>
-    <button class="pd go" id="pGas" type="button">Go</button>
-    <button class="pd" id="pHorn" type="button">Horn</button>
-    <button class="pd" id="pBrake" type="button">Brake</button>
+    <button class="pd" id="pJump" type="button" tabindex="-1">Jump</button>
+    <button class="pd" id="pDrift" type="button" tabindex="-1">Drift</button>
+    <button class="pd" id="pBoost" type="button" tabindex="-1">Boost</button>
+    <button class="pd go" id="pGas" type="button" tabindex="-1">Go</button>
+    <button class="pd" id="pHorn" type="button" tabindex="-1">Horn</button>
+    <button class="pd" id="pBrake" type="button" tabindex="-1">Brake</button>
   </div>
 </div>
 
 <div id="count" aria-hidden="true"></div>
 <div id="toast" class="glass" data-show="0" role="status" aria-live="polite"></div>
 <div id="tip" class="glass" hidden></div>
-<section id="result" class="glass" hidden role="dialog" aria-labelledby="resK">
+<section id="result" class="glass" hidden role="dialog" aria-labelledby="resK" aria-describedby="resT resM">
   <div class="kick" id="resK">Coffee run complete</div>
   <div class="big" id="resT">0:00.00</div>
   <p class="note" id="resM"></p>

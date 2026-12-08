@@ -1,8 +1,9 @@
 /* ===================== game part 2f: loose props with live physics (Rapier, loaded after the first frame) ===================== */
-// Every floor gets 20 to 40 loose props (PROPS.plan): box stacks, bins, cones, water bottles, paper reams. They are drawn
-// right away as instanced meshes. The physics engine is fetched after the first frame; once it is ready each floor gets a
-// physics world (the collider grid as fixed shapes, the props as dynamic bodies, every car and chair as a kinematic body)
-// and cars knock the props around. If the engine can't load or WebAssembly is blocked, the props simply stay where they are.
+// Every floor gets 20 to 40 loose props (PROPS.plan): box stacks, bins, cones, water bottles, paper reams, as instanced
+// meshes that appear once the physics engine runs. The engine is fetched after the first frame; once it is ready each floor
+// gets a physics world (the collider grid as fixed shapes, the props as dynamic bodies, every car and chair as a kinematic
+// body) and cars knock the props around. Until then, or if the engine can't load or WebAssembly is blocked, the props are
+// hidden: nothing would stop a car driving straight through them.
 // The cars' own driving physics is never touched: props don't push back.
 const PHYS=(()=>{
   const VER="0.21.0",SRC="https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@"+VER+"/dist/rapier.mjs";
@@ -84,7 +85,7 @@ const PHYS=(()=>{
     for(const p of props)p.body=null;
   }
   function fail(e){
-    err=String((e&&e.message)||e||"failed");if(state!=="failed")console.info("Prop physics is off, the props stay put: "+err);
+    err=String((e&&e.message)||e||"failed");if(state!=="failed")console.info("Prop physics is off, so the loose props are hidden: "+err);
     state="failed";dropWorld();RAP=null;
     if(debG){for(let i=0;i<DEB_N;i++)debG.set(i,ZERO_M);debG.commit()}
     showProps();
@@ -147,7 +148,7 @@ const PHYS=(()=>{
   // every car on this floor: me, the Mailbot, coworkers' cars, and anything added with PHYS.track
   function eachCar(fn){
     fn(me);if(BOTPATH.length)fn(bot);
-    for(const r of remotes.values())if(r.has&&r.w===WKEY&&r.m!=="o")fn(r.car);
+    for(const r of remotes.values())if(r.has&&r.w===WKEY&&r.m==="d")fn(r.car);
     for(const c of extra)fn(c);
   }
   const _kq={x:0,y:0,z:0,w:1},_kp={x:0,y:0,z:0};
@@ -193,8 +194,8 @@ const PHYS=(()=>{
     lastThud=p.tt=now;const s=Math.min(6,dv)*.55*att;
     if(p.kind==="bottle"||p.kind==="bin")SFX.land(s*1.1);else SFX.bump(p.kind==="ream"?s*.6:s);
   }
-  // copy the bodies that moved into their instance matrices (resting bodies are skipped)
-  function readBack(){
+  // copy the bodies that moved into their instance matrices (resting bodies are skipped); n: the steps since the last read
+  function readBack(n=1){
     const now=performance.now(),dirty={};let aw=0;
     for(const p of props){
       const b=p.body;if(!b)continue;const sl=b.isSleeping();if(sl&&p.asleep)continue;
@@ -207,9 +208,10 @@ const PHYS=(()=>{
         if(sl)p.vx=p.vy=p.vz=0;
         else{
           aw++;if(dv>1.8)thud(p,dv,now);
-          // barely moving for a second (a bin creeping along on its side): put it to rest
+          // barely moving for a second (a bin creeping along on its side): put it to rest. Counted in steps, not frames,
+          // so a slow device that takes 2 or 3 steps a frame doesn't keep it going 2 or 3 times as long
           const w=b.angvel();
-          if(v.x*v.x+v.y*v.y+v.z*v.z<.04&&w.x*w.x+w.y*w.y+w.z*w.z<2.25){if(++p.rest>60){p.rest=0;b.sleep()}}else p.rest=0;
+          if(v.x*v.x+v.y*v.y+v.z*v.z<.04&&w.x*w.x+w.y*w.y+w.z*w.z<2.25){if((p.rest+=n)>60){p.rest=0;b.sleep()}}else p.rest=0;
         }
       }
       setM(p);dirty[p.kind]=1;
@@ -272,7 +274,7 @@ const PHYS=(()=>{
     try{
       const n=PROPS.ticks(clock,dt,STEP,MAXSTEP);
       if(n&&!busy())idle=true; // everything rests and nobody is near a prop: nothing to simulate
-      else if(n){resync=idle;idle=false;for(let i=0;i<n;i++){syncKin(n-i);resync=false;world.step()}readBack();stats.steps=n}
+      else if(n){resync=idle;idle=false;for(let i=0;i<n;i++){syncKin(n-i);resync=false;world.step()}readBack(n);stats.steps=n}
       debFrame(dt);
     }catch(e){fail(e)}
     stats.ms=performance.now()-t0;

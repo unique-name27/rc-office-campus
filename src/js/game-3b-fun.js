@@ -1,13 +1,13 @@
 /* ===================== game part 3b: fun in the normal world: coins, power-up boxes, power-ups ===================== */
 // Every floor and the campus have gold coins in short trails (every third trail arcs up: jump for those) and floating
-// supply boxes. Drive or walk through a coin to pick it up; your total stays in this browser. Drive through a box for a
+// supply boxes. Drive through a coin to pick it up; your total stays in this browser. Drive through a box for a
 // power-up that runs a few seconds (FUN.POWERS: coffee rush, moon jump, coin magnet, double coins). Where they sit is
 // the same for everyone (FUN.place); what you have picked up is yours: a coin comes back after COIN_BACK seconds, a box
 // after BOX_BACK, and leaving a floor and coming back doesn't reset them.
 const COIN_BACK=75,BOX_BACK=15,COIN_R=.55,BOX_R=.65;
 let fun=null,power=null,funG=null,funMats=null,funKey="",coinTotal=Math.max(0,parseInt(store.get("rc-coins"),10)||0);
 const funKept=new Map(); // world key -> what you picked up there, while you are somewhere else
-const funNow=()=>performance.now()/1000;
+const funNow=()=>T;   // the game clock: stands still while the game is paused (editor, map, hidden tab), and so do power-ups
 const FUN_HIDE=new THREE.Matrix4().makeScale(0,0,0),_UM=new THREE.Matrix4(),_UQ=new THREE.Quaternion(),_UE=new THREE.Euler(),_UP=new V3(),_US=new V3(1,1,1);
 
 /* ---------- this world's coins and boxes ---------- */
@@ -22,7 +22,7 @@ function funWorld(){
     for(const e of WM.elevators||[])if(e.pad)av.push([e.pad.x,e.pad.z,(e.pad.r||1)+.8]);
     if(WM.exit)av.push([WM.exit.x,WM.exit.z,(WM.exit.r||1.2)+1]);
     for(const b of WM.buildings||[])if(b.door)av.push([b.door.x,b.door.z,(b.door.r||1.2)+1]);
-    P=FUN.place(WKEY,PW,PD,(x,z)=>spotFree(x,z)&&!walkBlocked(x,z),{avoid:av});
+    P=FUN.place(WKEY,PW,PD,(x,z)=>spotFree(x,z)&&!footBlocked(x,z),{avoid:av});
   }catch(e){console.error(e)}
   const k=funKept.get(WKEY),same=!!k&&k.c.length===P.coins.length&&k.b.length===P.boxes.length;
   fun={w:WKEY,root,vis:null,
@@ -60,7 +60,7 @@ function funDraw(t){
     v.coin.instanceMatrix.needsUpdate=true;
   }
   if(v.box){
-    F.boxes.forEach((b,i)=>{if(b.t||race||run){v.box.setMatrixAt(i,FUN_HIDE);v.halo.setMatrixAt(i,FUN_HIDE);return}
+    F.boxes.forEach((b,i)=>{if(b.t>t||race||run){v.box.setMatrixAt(i,FUN_HIDE);v.halo.setMatrixAt(i,FUN_HIDE);return}
       _UE.set(0,t*1.3+i,0);_UQ.setFromEuler(_UE);_UP.set(b.x,b.y+.5+(REDUCED?0:Math.sin(t*2.2+i)*.07),b.z);_UM.compose(_UP,_UQ,_US.set(1.3,1.3,1.3));v.box.setMatrixAt(i,_UM);
       _UM.makeTranslation(b.x,b.y+.015,b.z);v.halo.setMatrixAt(i,_UM)});
     v.box.instanceMatrix.needsUpdate=true;v.halo.instanceMatrix.needsUpdate=true;
@@ -83,20 +83,23 @@ function funFrame(dt){
   if(power&&t>=power.until)funPowerEnd();
   const P=power&&FUN.POWERS[power.id];
   if(P&&P.turbo&&mode==="drive")me.turboT=Math.max(me.turboT,.12);   // coffee: a turbo that lasts (top speed, flames)
-  const live=!fly&&!trans&&(mode==="drive"||mode==="walk"),walk=mode==="walk",p=walk?walker:me;
-  // where your body is, for coins up in the air (on foot you reach them all)
-  const py=walk?0:(me.y||0)+(BODY_H[me.kind]||.2)*.5;
+  const live=!fly&&!trans&&mode==="drive";
+  // where your body is, for coins up in the air
+  const py=(me.y||0)+(BODY_H[me.kind]||.2)*.5;
   let got=0;
   for(const c of F.coins){
     if(c.t){if(t<c.t)continue;c.t=0;c.x=c.hx;c.z=c.hz;c.y=c.hy}   // back again, where it started (even if a magnet had it)
+    const dx=c.x-me.x,dz=c.z-me.z,d=Math.hypot(dx,dz),pull=live&&P&&P.magnet&&d<P.magnet&&d>.05;
+    // a coin the magnet let go of (you drove away, the power-up ended) drifts home, not left in a wall or desk or mid-air
+    if(!pull&&(c.x!==c.hx||c.z!==c.hz||c.y!==c.hy)){const k=1-Math.exp(-dt*4);c.x+=(c.hx-c.x)*k;c.z+=(c.hz-c.z)*k;c.y+=(c.hy-c.y)*k;if(Math.abs(c.hx-c.x)+Math.abs(c.hz-c.z)+Math.abs(c.hy-c.y)<1e-3){c.x=c.hx;c.z=c.hz;c.y=c.hy}}
     if(!live)continue;
-    const dx=c.x-p.x,dz=c.z-p.z,d=Math.hypot(dx,dz);
-    if(P&&P.magnet&&d<P.magnet&&d>.05){const s=Math.min(d,dt*(5+10*(1-d/P.magnet)));c.x-=dx/d*s;c.z-=dz/d*s;if(!walk)c.y+=(py-c.y)*Math.min(1,dt*5)}
-    if(d<COIN_R&&(walk||Math.abs(c.y-py)<.5)){c.t=t+COIN_BACK;got++;for(let k=0;k<5;k++)spark(c.x,c.y,c.z,"#FFD34A",1.6)}
+    if(pull){const s=Math.min(d,dt*(5+10*(1-d/P.magnet)));c.x-=dx/d*s;c.z-=dz/d*s;c.y+=(py-c.y)*Math.min(1,dt*5)}
+    if(d<COIN_R&&Math.abs(c.y-py)<.5){c.t=t+COIN_BACK;got++;for(let k=0;k<5;k++)spark(c.x,c.y,c.z,"#FFD34A",1.6)}
   }
-  if(got){const n=got*(P&&P.coin||1);coinTotal+=n;store.set("rc-coins",String(coinTotal));SFX.coin();if(n>1)pop(p.x,walk?1.3:me.y+.55,p.z,"+"+n,"#FFC531");funHud(true)}
+  // the total is read back first: another tab of this page may have added to it since
+  if(got){const n=got*(P&&P.coin||1);coinTotal=Math.max(coinTotal,parseInt(store.get("rc-coins"),10)||0)+n;store.set("rc-coins",String(coinTotal));SFX.coin();if(n>1)pop(me.x,me.y+.55,me.z,"+"+n,"#FFC531");funHud(true)}
   // boxes: driving (as the car, the dog or the cat) through one
-  if(live&&!walk&&!race&&!run)for(const b of F.boxes){   // not in a race or coffee run: those times go on shared boards
+  if(live&&!race&&!run)for(const b of F.boxes){   // not in a race or coffee run: those times go on shared boards
     if(b.t){if(t<b.t)continue;b.t=0}
     if(Math.hypot(b.x-me.x,b.z-me.z)<BOX_R&&me.y<b.y+1.3){
       b.t=t+BOX_BACK;for(let k=0;k<10;k++)spark(b.x,b.y+.5,b.z,"#FFC24A",2.2);PHYS.burst(b.x,b.y+.5,b.z,"card");
@@ -119,3 +122,4 @@ function funHud(force){
   }else box.dataset.id="";
 }
 $("coinIc").innerHTML=FUN_ICON.coin;funHud(true);
+addEventListener("storage",e=>{if(e.key==="rc-coins"){const v=parseInt(e.newValue,10);if(v>coinTotal){coinTotal=v;funHud(true)}}});   // another tab picked up coins: show its total here too

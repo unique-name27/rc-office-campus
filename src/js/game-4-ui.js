@@ -1,7 +1,7 @@
 /* ===================== game part 4: input, UI, search, HUD, multiplayer, data, setup, boot ===================== */
 
 /* ---------- input ---------- */
-const keys={},tc={gas:false,brake:false,boost:false,drift:false,jump:false,joy:false,jx:0,jy:0};
+const keys={},tc={gas:false,brake:false,boost:false,drift:false,jump:false,joy:false,jx:0};
 const q=$("q"),typing=()=>{const a=document.activeElement;return!!a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT"||a.isContentEditable)};
 let edOpen=false;
 function readDrive(){
@@ -14,24 +14,23 @@ function readDrive(){
 }
 function overviewKey(){if(fly||trans)return;if(mode!=="overview")flyTo("overview");else if(WKIND==="floor")goCampus();else flyTo("drive",2.4)}
 // (a floor or the campus picked by hand closes the 3D route view: its card and labels belong to the route's own floors)
-function goCampus(){if(rv)rvClose(true);return goWorld("campus",{mode:"overview",title:DATA.campus.name||"Campus",sub:`${DATA.campus.buildings.length} buildings`})}
-function goFloor(key,dest){if(rv)rvClose(true);return goWorld(key,{mode:"overview"}).then(ok=>{if(ok&&dest){setTarget(dest);routeVisuals(true);ov.tx=dest.x*.5;ov.tz=dest.z*.5}return ok})}
+function goCampus(){if(rv)rvClose(true);return goWorld("campus",{mode:"overview",title:DATA.campus.name||"Campus",sub:plural(DATA.campus.buildings.length,"building")})}
+function goFloor(key,dest){if(rv)rvClose(true);return goWorld(key,{mode:"overview"}).then(ok=>{if(ok&&dest){setTarget(dest);routeVisuals();ov.tx=dest.x*.5;ov.tz=dest.z*.5}return ok})}
 addEventListener("keydown",e=>{
   if(edOpen)return;
   audio();
   if(!$("setup").hidden){if(e.key==="Escape"&&!$("dlg")){closeSetup()}return}
   if(mapOpen){mapKey(e);return} // the directions map has its own keys
   if(e.key==="/"&&!typing()){e.preventDefault();openFind();return}
-  if(e.key==="Escape"){if(typing()){document.activeElement.blur();return}if(!$("mePop").hidden){closeMe();return}if($("panel").classList.contains("open")){closeFind();return}if(rv&&mode==="overview"){rvClose();return}if(!$("result").hidden){closeResult();return}if(elevAt){elevDismissed=elevAt.id;hideElev();return}if(mode!=="overview"&&!fly&&!trans){setOpts(!optsOpen);return}}
+  if(e.key==="Escape"){if(typing()){if(document.activeElement===wq&&(wList.length||wMsg)){renderWhere([]);return}document.activeElement.blur();return}if(!$("mePop").hidden){closeMe();return}if($("panel").classList.contains("open")){closeFind();return}if(rv&&mode==="overview"){rvClose();return}if(!$("result").hidden){closeResult();return}if(elevAt){elevDismissed=elevAt.id;hideElev();return}if(mode!=="overview"&&!fly&&!trans){setOpts(!optsOpen);return}}
   if(typing())return;
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const tag=document.activeElement&&document.activeElement.tagName;
   if(rv&&mode==="overview"&&document.body.dataset.find!=="1"&&$("mePop").hidden&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){e.preventDefault();if(!e.repeat&&!fly&&!trans)rvStepBy(e.key==="ArrowRight"?1:-1);return} // the 3D route view: step by step
   if(mode==="drive"&&(e.code==="Space"||e.code.startsWith("Arrow")))e.preventDefault();
   keys[e.code]=true;
-  if(tour&&/^(Key[WASD]|Arrow)/.test(e.code))tour=null;
   if(e.repeat)return;
-  if(/^Digit[0-9]$/.test(e.code)){const n=+e.code.slice(5);if(elevAt){const b=bldgOfKey(WKEY);if(b&&n>=1&&n<=b.floors)ride(n)}return}
+  if(/^(Digit|Numpad)[0-9]$/.test(e.code)){const n=+e.code.slice(-1);if(elevAt){const b=bldgOfKey(WKEY);if(b&&n>=1&&n<=b.floors)ride(n)}return}
   switch(e.code){
     case"KeyO":overviewKey();break;
     case"KeyG":e.preventDefault();openMap({});break; // (no "g" typed into the map's search)
@@ -46,17 +45,18 @@ addEventListener("keydown",e=>{
     case"KeyY":joinRace();break;
     case"KeyP":cycleAvatar();break;
     case"KeyL":openMyLook();break;
-    case"Enter":if(elevAt&&tag!=="BUTTON"){const f=routeNextFloor();if(f){ride(f);break}}if(mode==="drive"&&!fly&&tag!=="BUTTON"){if(run)runCancel("Coffee run cancelled");else if(race)raceCancel("Race cancelled");else runStart()}break;
+    case"Enter":if(elevAt&&tag!=="BUTTON"){const f=routeNextFloor();if(f)ride(f);else toast("Press a floor number, or drive off");break}if(mode==="drive"&&!fly&&tag!=="BUTTON"){if(run)runCancel("Coffee run cancelled");else if(race)raceCancel("Race cancelled");else runStart()}break;
   }
 });
 addEventListener("keyup",e=>{keys[e.code]=false;if(e.key==="Meta")stopKeys();if(mode==="drive"&&e.code==="Space")e.preventDefault()});
 addEventListener("blur",()=>stopKeys());
+// the camera button: names the view you're in, and (for screen readers and the tooltip) the one V switches to
+function camBtn(){const nx=camMode==="top"?"third":"top",b=$("bCam");b.innerHTML=camName(camMode)+' <kbd>V</kbd>';b.setAttribute("aria-label",`Camera: ${camName(camMode)}. Switch to ${camName(nx)}`);b.title=`Switch to ${camName(nx)} (V)`}
 function cycleCam(){setCam(camMode==="top"?"third":"top")}
-function setCam(m){camMode=m==="top"?"top":"third";store.set("rc-cam",camMode);$("bCam").innerHTML=camName(camMode)+' <kbd>V</kbd>';camYawOff=0;toast(camMode==="top"?"Top-down: forward is the way you're facing":"3rd person")}
-// canvas pointer: overview orbit/zoom + picking, drive look-around, walk look/stick
-const ptrs=new Map();let pinch=0,stick=null;
+function setCam(m){camMode=m==="top"?"top":"third";store.set("rc-cam",camMode);camBtn();camYawOff=0;toast(camMode==="top"?"Top-down: forward is the way you're facing":"3rd person")}
+// canvas pointer: overview orbit/zoom + picking, drive look-around
+const ptrs=new Map();let pinch=0;
 const pickRay=new THREE.Raycaster(),_ndc=new THREE.Vector2();
-function look(dx,dy){walker.yaw-=dx*.0022;walker.pitch=clamp(walker.pitch-dy*.0022,-1.3,1.2)}
 function ndc(e){const r=cv.getBoundingClientRect();_ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);pickRay.setFromCamera(_ndc,camera)}
 function bldgAt(e){if(!bldgMeshes.length)return null;ndc(e);const h=pickRay.intersectObjects(bldgMeshes,false)[0];if(!h)return null;const b=bldg(h.object.userData.bldg);if(!b)return null;return{b,f:clamp(Math.floor(h.point.y/FLOOR_H)+1,1,b.floors)}}
 function deskAt(e){
@@ -72,13 +72,12 @@ const tip=$("tip");
 cv.addEventListener("pointerdown",e=>{
   audio();if(typing())document.activeElement.blur();if(e.button>0&&!(mode==="overview"&&e.button===2))return;
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
-  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY,t0:performance.now(),walk:e.clientX<innerWidth/2,t:e.pointerType,moved:0,pan:mode==="overview"&&(e.button===2||e.shiftKey)});
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,t0:performance.now(),moved:0,pan:mode==="overview"&&(e.button===2||e.shiftKey)});
+  if(ptrs.size>1)for(const p of ptrs.values())p.multi=true; // a pinch's fingers are never taps
   if(mode==="overview")ov.lastUser=performance.now();
-  if(mode==="walk"&&!fly){if(e.pointerType==="mouse"&&cv.requestPointerLock){try{const r=cv.requestPointerLock();r&&r.catch&&r.catch(()=>{})}catch(_){}}else tour=null}
   pinch=0;
 });
 cv.addEventListener("pointermove",e=>{
-  if(mode==="walk"&&document.pointerLockElement===cv){look(e.movementX,e.movementY);return}
   const o=ptrs.get(e.pointerId);
   if(!o){if(mode==="overview"&&e.pointerType==="mouse"&&!fly&&!trans){
       const ta=tagActAt(e),hit=!ta&&WKIND==="campus"?bldgAt(e):null,tx=ta?rvTagTip(ta):hit?`${hit.b.name} · Floor ${hit.f}`:"";
@@ -90,18 +89,17 @@ cv.addEventListener("pointermove",e=>{
     if(ptrs.size>=2){const a=[...ptrs.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(pinch)ov.zoom=clamp(ov.zoom*pinch/d,.1,1.8);pinch=d;ovPan(dx/2,dy/2)}
     else if(o.pan)ovPan(dx,dy);
     else{ov.a-=dx*.005;ov.e=clamp(ov.e+dy*.004,.3,1.45)}
-  }else if(mode==="walk"){if(o.t==="touch"){if(o.walk)stick={x:(e.clientX-o.ox)/60,y:(e.clientY-o.oy)/60};else look(dx*1.6,dy*1.6)}else look(dx,dy)}
-  else if(mode==="drive"){if(camMode==="top")return;camYawOff=clamp(camYawOff-dx*.006,-3,3);camDrag=true}
+  }else if(mode==="drive"){if(camMode==="top")return;camYawOff=clamp(camYawOff-dx*.006,-3,3);camDrag=true}
 });
 function ptrUp(e){
   const o=ptrs.get(e.pointerId);
-  if(o&&e.type==="pointerup"&&!o.pan&&o.moved<8&&performance.now()-o.t0<600&&mode==="overview"&&!fly&&!trans&&ptrs.size===1){
+  if(o&&!o.multi&&e.type==="pointerup"&&!o.pan&&o.moved<8&&performance.now()-o.t0<600&&mode==="overview"&&!fly&&!trans&&ptrs.size===1){
     const ta=tagActAt(e);
     if(ta){tip.hidden=true;cv.style.cursor="";rvTag(ta)}
     else if(WKIND==="campus"){const hit=bldgAt(e);if(hit){tip.hidden=true;goFloor(CAMPUS.key(hit.b.id,hit.f))}}
     else{const di=deskAt(e);if(di!=null){const d=WM.desks[di];if(d.person>=0){const it=(buildIndex()).find(x=>x.w===WKEY&&x.id==="desk:"+d.id);if(it){openFind(true);showPick(it)}}}}
   }
-  if(o&&o.walk)stick=null;ptrs.delete(e.pointerId);if(!ptrs.size){camDrag=false;pinch=0}
+  ptrs.delete(e.pointerId);if(!ptrs.size){camDrag=false;pinch=0}
 }
 cv.addEventListener("pointerup",ptrUp);cv.addEventListener("pointercancel",ptrUp);cv.addEventListener("lostpointercapture",e=>{if(ptrs.has(e.pointerId))ptrUp(e)});
 cv.addEventListener("pointerleave",()=>{tip.hidden=true});
@@ -118,9 +116,10 @@ cv.addEventListener("wheel",e=>{e.preventDefault();if(mode==="overview"){ov.zoom
 const joy=$("joy"),knob=$("knob");let joyId=null;
 function setKnob(x,y){knob.style.transform=`translate(${x*40}px,${y*40}px)`}
 joy.addEventListener("pointerdown",e=>{audio();joyId=e.pointerId;try{joy.setPointerCapture(e.pointerId)}catch(_){}joyMove(e);e.preventDefault()});
-function joyMove(e){if(e.pointerId!==joyId)return;const r=joy.getBoundingClientRect(),x=clamp((e.clientX-(r.left+r.width/2))/50,-1,1),y=clamp((e.clientY-(r.top+r.height/2))/50,-1,1);tc.joy=true;tc.jx=x;tc.jy=y;setKnob(x,y)}
+// the stick only steers (Go and Brake are the throttle), so its knob moves only sideways
+function joyMove(e){if(e.pointerId!==joyId)return;const r=joy.getBoundingClientRect(),x=clamp((e.clientX-(r.left+r.width/2))/50,-1,1);tc.joy=true;tc.jx=x;setKnob(x,0)}
 joy.addEventListener("pointermove",joyMove);
-const joyEnd=e=>{if(e.pointerId!==joyId)return;joyId=null;tc.joy=false;tc.jx=tc.jy=0;setKnob(0,0)};
+const joyEnd=e=>{if(e.pointerId!==joyId)return;joyId=null;tc.joy=false;tc.jx=0;setKnob(0,0)};
 joy.addEventListener("pointerup",joyEnd);joy.addEventListener("pointercancel",joyEnd);
 const PEDALS=[["pGas","gas"],["pBrake","brake"],["pBoost","boost"],["pDrift","drift"]];
 function reassertPedals(){for(const[id,k]of PEDALS)if($(id).dataset.on==="1")tc[k]=true}
@@ -130,34 +129,16 @@ PEDALS.forEach(([id,k])=>{const b=$(id);
 $("pHorn").addEventListener("pointerdown",e=>{e.preventDefault();audio();honk()});
 
 /* ---------- the look ---------- */
-// One look for everyone: Studio (ST[0]), at the Low quality level (HD keeps it there). applyStyle stays for the bake tools.
+// One look for everyone: Studio (ST[0]), at the Low quality level (HD keeps it there).
 function styleUI(){
   const root_=document.documentElement;root_.dataset.theme=S.ui;root_.style.setProperty("--ground",S.bg);root_.style.setProperty("--accent",S.acc);root_.style.setProperty("--on-accent",(()=>{const a=lum(S.acc),d=lum("#14161f");return(a+.05)/(d+.05)>1.05/(a+.05)?"#14161f":"#ffffff"})());
   $("scan").hidden=!S.scan;$("vig").hidden=!S.vignette;
   renderer.toneMapping=S.tone?THREE.NeutralToneMapping:THREE.NoToneMapping;renderer.toneMappingExposure=S.exposure||1;
   cv.style.filter=S.glowCss||"";
 }
-function applyStyle(i){
-  if(i===cur&&root)return;
-  clearRoot();S=ST[i];cur=i;buildWorld();buildCars();fxRestyle();rebuildTags();restoreCups();
-  setTarget(target);routeVisuals(true);updateGates();
-  styleUI();
-  HD.restyle();drawMapBase();labelsClear();
-  if(markerTag){disposeSprite(markerTag);markerTag=null;markerFor=-1}
-  Promise.resolve().then(coverStyle); // by now a bake already in memory has applied; one still on its way switches on behind the fade
-}
-// a switch to Studio whose baked light isn't in memory yet (a visit that started in another style): cover it like a floor change,
-// so the light and every shader switch unseen (frame() doesn't draw meanwhile); after 0.9 s it stays realtime for this visit
-let styleCov=null;
-function coverStyle(){
-  const fd=$("fade");if(!BAKE.loading||trans||(fd.dataset.on==="1"&&!styleCov))return; // nothing on the way, or the boot cover / a floor change has it
-  const tok=styleCov={};$("fadeT").textContent=S.n;fd.dataset.on="1";
-  Promise.race([BAKE.ready(),sleep(900)]).then(()=>{if(styleCov===tok)BAKE.reveal()}).then(()=>sleep(160))
-    .then(()=>{if(styleCov!==tok)return;styleCov=null;if(!trans)fd.dataset.on="0"});
-}
 const swatches=()=>me.kind==="car"?PAINTS:COATS[me.kind];
 function setPaint(p){paint=p;me.paint=p;store.set(me.kind==="car"?"rc-paint":"rc-coat-"+me.kind,p);if(root){dropVis(me.vis);me.vis=makeAvatar(me.kind,p)}if(meTag){disposeSprite(meTag);meTag=tagSprite(myName||"You",p);tags.add(meTag)}
-  const b=$("paintB"),n=(swatches().find(x=>x[0]===p)||[0,""])[1];b.firstChild.style.background=p;b.title=`${me.kind==="car"?"Paint":"Coat"}: ${n}. Press for the next color`;b.setAttribute("aria-label",b.title);presDirty=true}
+  const b=$("paintB"),n=(swatches().find(x=>x[0]===p)||[0,""])[1];b.firstChild.style.background=p;b.title=`${me.kind==="car"?"Paint":"Coat"}: ${n}. Press for the next color`;b.setAttribute("aria-label",b.title)}
 // one swatch beside the car, dog and cat: each press is the next color
 $("paintB").onclick=()=>{const L=swatches(),i=L.findIndex(x=>x[0]===paint);setPaint(L[(i+1)%L.length][0])};
 // play as an RC car, a dog or a cat
@@ -167,7 +148,7 @@ function setAvatar(av){
   $("pBoost").textContent=av==="car"?"Boost":"Sprint";$("pHorn").textContent=av==="dog"?"Woof":av==="cat"?"Meow":"Horn";$("pJump").textContent=av==="cat"?"Jump ×2":"Jump";
   $("tSkillTag").textContent=SKILL_TAG[av];me.drift=false;me.driftTier=0;me.driftT=0;me.turboPend=0;me.turboT=0;me.flipT=0;me.woofT=0;me.woofReq=false;me.airJumps=me.air?1:0;
   const L=swatches(),saved=store.get(av==="car"?"rc-paint":"rc-coat-"+av);setPaint(L.some(x=>x[0]===saved)?saved:L.some(x=>x[0]===paint)?paint:L[0][0]);
-  $("bCam").innerHTML=camName(camMode)+' <kbd>V</kbd>';setHelp();
+  camBtn();setHelp();
   renderBoard();
   // the toolbar button says what it does: switch to the next one (it shows that one's icon); P does the same
   const nk=AV_NEXT[av],nx=AV_WHO[nk],b=$("bAv");b.innerHTML=`<span class="ai" aria-hidden="true">${AV_ICON[nk]}</span> Switch to ${nk==="car"?"car":nx} <kbd>P</kbd>`;b.title=`Switch to the ${nx} (P)`;b.setAttribute("aria-label",`Playing as the ${AV_WHO[av]}. Switch to the ${nx}`);
@@ -178,10 +159,10 @@ const AV_TIP={car:"RC car: hold Space through a turn for a turbo · Shift boost 
 const SKILL_TAG={car:"Turbo",dog:"Woof",cat:"2× Jump"};
 const SKILL_TOUCH={car:"Hold Drift through a turn for a turbo.",dog:"Woof pushes chairs away.",cat:"Hold Jump to double jump."};
 // P or the toolbar button: car -> dog -> cat, right where you are
-function cycleAvatar(){if(mode!=="walk")pickAvatar(AV_NEXT[me.kind]||"car")}
+function cycleAvatar(){pickAvatar(AV_NEXT[me.kind]||"car")}
 function pickAvatar(next){
   if(trans||next===me.kind)return;
-  if((run&&run.phase!=="done")||race){toast(`Finish or cancel the ${race?"race":"coffee run"} first (Enter), then switch`);return}
+  if(run||race){toast(`Finish or cancel the ${race?"race":"coffee run"} first (Enter), then switch`);return}
   setAvatar(next);toast(document.body.classList.contains("touch")?AV_WHO[next][0].toUpperCase()+AV_WHO[next].slice(1)+". "+SKILL_TOUCH[next]:AV_TIP[next]);
   if(mode==="drive")for(let k=0;k<6;k++)puff(me.x+(Math.random()-.5)*.3,me.y+.05,me.z+(Math.random()-.5)*.3,"#ffffff");
 }
@@ -193,20 +174,20 @@ $("avChips").addEventListener("keydown",e=>{if(!/Arrow(Left|Right|Up|Down)/.test
   pj.addEventListener("pointerdown",e=>{e.preventDefault();audio();if(mode!=="drive")return;me.jumpReq=true;tc.jump=true;pj.dataset.on="1";try{pj.setPointerCapture(e.pointerId)}catch(_){}});
   pj.addEventListener("pointerup",off);pj.addEventListener("pointercancel",off);pj.addEventListener("lostpointercapture",off);pj.addEventListener("contextmenu",e=>e.preventDefault())}
 // Let's go in the overview: a route not started yet (planned on the map or here) starts at its start; one you were driving, where you are
-$("go").onclick=()=>{if(mode==="overview"){if(!fly&&!trans){if(route&&route.plan&&route.pending&&route.from&&route.from.w&&(route.from.w!==WKEY||Math.hypot(route.from.x-me.x,route.from.z-me.z)>3)){mapGo("drive");return}flyTo("drive",2.4)}}else setOpts(false)};
+$("go").onclick=()=>{if(mode==="overview"){if(!fly&&!trans){if(route&&route.plan&&route.pending&&route.from&&route.from.w&&(route.from.w!==WKEY||Math.hypot(route.from.x-me.x,route.from.z-me.z)>3)){mapGo();return}flyTo("drive",2.4)}}else setOpts(false)};
 $("bOver").onclick=()=>{if(!fly&&!trans)flyTo("overview")};
 $("bUp").onclick=()=>{if(!fly&&!trans)goCampus()};
 $("bCam").onclick=cycleCam;
 $("bar").addEventListener("click",e=>{const b=e.target.closest("button");if(b&&e.detail>0&&document.activeElement===b)b.blur()});
 $("bRun").onclick=()=>{if(run)runCancel("Coffee run cancelled");else runStart()};
-// While you drive or walk, the start card stays up as the options card (Esc, Hide or the toolbar button tuck it away).
+// While you drive, the start card stays up as the options card (Esc, Hide or the toolbar button tuck it away).
 // A pointer click mustn't leave a chip focused there: arrow keys would change the chip instead of steering.
 let optsOpen=true;
 function setOpts(on){optsOpen=!!on;document.body.dataset.opts=optsOpen?"1":"0";$("bOpts").setAttribute("aria-expanded",String(optsOpen));if(!optsOpen&&$("start").contains(document.activeElement))document.activeElement.blur()}
 $("bOpts").onclick=()=>{if($("panel").classList.contains("open")){closeFind();setOpts(true)}else setOpts(!optsOpen)};
 $("optsHide").onclick=()=>setOpts(false);
 $("start").addEventListener("click",e=>{const b=e.target.closest("button");if(b&&e.detail>0&&mode!=="overview"&&document.activeElement===b)b.blur()});
-// from the options card: straight to a floor's lobby or outside, staying in the driver's seat (or on foot)
+// from the options card: straight to a floor's lobby or outside, staying in the driver's seat
 function jumpTo(k,m){
   if(trans||k===WKEY)return;
   const camp=k==="campus",p=camp?null:CAMPUS.parseKey(k),b=p&&bldg(p.b);
@@ -224,7 +205,7 @@ function closeTimes(){$("side").classList.remove("open");$("bTimes").setAttribut
 $("bTimes").onclick=()=>{const o=$("side").classList.toggle("open");$("bTimes").setAttribute("aria-expanded",String(o));$("start").classList.toggle("tucked",o)};
 document.addEventListener("pointerdown",()=>audio(),{once:true});
 
-/* ---------- start card, brand, building + floor pickers ---------- */
+/* ---------- start card and brand ---------- */
 function updateBrand(){
   $("brandT").textContent=WKIND==="campus"?(DATA.campus.name||"Campus"):floorName(WKEY);
   $("brandS").textContent=WKIND==="campus"?"RC office":(WM.stats?plural(WM.stats.occupied||0,"person","people"):"RC office");
@@ -238,7 +219,7 @@ function renderStart(){
   const ban=$("banner");ban.hidden=!DATA.demo;ban.textContent=canSetup?"These are sample people. Load your real seating in Set up.":"These are sample people until the page owner loads real seating.";
   if(camp)$("planT").hidden=true;
   else{const sp=DATA.floors[WKEY];$("planT").hidden=!(sp&&sp.plan&&sp.plan.asset);$("planT").textContent=planOn?"Hide floor plan":"Show floor plan"}
-  $("go").textContent=mode==="overview"?"Let's go":mode==="walk"?"Keep walking":"Keep driving";
+  $("go").textContent=mode==="overview"?"Let's go":"Keep driving";
   renderLegend();
   if(mapOpen){mapRenderChrome();mapEditLink()} // who may edit is known once the page's capabilities arrive
 }
@@ -261,30 +242,35 @@ function whereSearch(v){
   const rest=q.split(/\s+/).filter(Boolean);
   const on=it=>{if(it.w==="campus")return false;const p=CAMPUS.parseKey(it.w),b=p&&bldg(p.b),bn=b&&(String(b.name).match(/\d+/)||[])[0];
     return(!fm||p.f===+(fm[1]||fm[2]))&&(!bm||bn===bm[1]||String(p.b)===bm[1])};
-  if(!fm&&!bm)return wherePlaces().filter(it=>v.split(/\s+/).every(t=>it.s.includes(t))).slice(0,4).concat(search(v)).slice(0,7);
-  const fl=wherePlaces().filter(it=>it.kind==="floor"&&on(it)&&rest.every(t=>it.s.includes(t)));
+  // places match at word starts, so "di" or "el" doesn't list floors ("building", "level") ahead of the people
+  const starts=(it,toks)=>{const w=it.s.split(/\s+/);return toks.every(t=>w.some(x=>x.startsWith(t)))};
+  if(!fm&&!bm)return wherePlaces().filter(it=>starts(it,v.split(/\s+/))).slice(0,4).concat(search(v)).slice(0,7);
+  const fl=wherePlaces().filter(it=>it.kind==="floor"&&on(it)&&starts(it,rest));
   return fl.slice(0,4).concat(rest.length?search(rest.join(" "),on):[]).slice(0,7);
 }
-const wq=$("wq"),wres=$("wres");let wList=[],wSel=-1;
+const wq=$("wq"),wres=$("wres");let wList=[],wSel=-1,wMsg="";
+// a list's "nothing matches" note sits under it (a listbox holds only options) and a screen reader hears it
+function srSay(t){const r=$("dirLive");r.textContent="";setTimeout(()=>{r.textContent=t},30)}
+function listMsg(id,msg){const m=$(id);if(m){m.textContent=msg||"";m.hidden=!msg}if(msg)srSay(msg)}
 function renderWhere(list,msg){
-  wres.innerHTML="";wList=list;wSel=-1;wq.removeAttribute("aria-activedescendant");
-  list.forEach((it,i)=>{const li=document.createElement("li"),b=document.createElement("button");b.type="button";b.setAttribute("role","option");b.id="wr"+i;b.setAttribute("aria-selected","false");b.tabIndex=-1;
+  wres.innerHTML="";wList=list;wSel=-1;wMsg=msg||"";wq.removeAttribute("aria-activedescendant");
+  list.forEach((it,i)=>{const li=document.createElement("li"),b=document.createElement("button");li.setAttribute("role","presentation");b.type="button";b.setAttribute("role","option");b.id="wr"+i;b.setAttribute("aria-selected","false");b.tabIndex=-1;
     const n=document.createElement("span");n.className="rn";n.textContent=it.name;const kl=it.kind==="floor"?"Floor":it.kind==="outside"?"":KIND_LABEL(it);if(kl){const k=document.createElement("span");k.className="kd";k.textContent=kl;n.appendChild(k)}
     const m=document.createElement("span");m.className="rm";m.textContent=it.sub;b.append(n,m);b.onclick=()=>whereGo(it);li.appendChild(b);wres.appendChild(li)});
-  if(msg){const li=document.createElement("li");li.style.cssText="font-size:13px;color:var(--muted);padding:6px 8px";li.textContent=msg;wres.appendChild(li)}
+  listMsg("wresMsg",msg);
   wq.setAttribute("aria-expanded",String(!!list.length));
 }
 wq.addEventListener("input",()=>{const v=wq.value.trim();if(!v){renderWhere([]);return}const h=whereSearch(v);renderWhere(h,h.length?"":`Nothing matches “${v}”. Try a first name, a team, “kitchen” or “floor 2”.`)});
 wq.addEventListener("keydown",e=>{
+  if(e.isComposing||e.keyCode===229)return; // (Enter that confirms an IME composition)
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){if(!wList.length)return;e.preventDefault();wSel=(wSel+(e.key==="ArrowDown"?1:-1)+wList.length)%wList.length;wres.querySelectorAll("button[role=option]").forEach((b,i)=>b.setAttribute("aria-selected",String(i===wSel)));wq.setAttribute("aria-activedescendant","wr"+wSel);const b=$("wr"+wSel);b&&b.scrollIntoView({block:"nearest"})}
   else if(e.key==="Enter"){e.preventDefault();e.stopPropagation();const it=wList[wSel>=0?wSel:0];if(it)whereGo(it)}
 });
-// go there: a floor or the outside through the fade; a person, room or amenity by a route you drive (or walk)
+// go there: a floor or the outside through the fade; a person, room or amenity by a route you drive
 function whereGo(it,msg){
   if(!it||trans)return;
   wq.value="";renderWhere([]);wq.blur();setOpts(false);
-  const m=mode==="walk"?"walk":"drive";
-  if(it.kind==="floor"||it.kind==="outside"){if(it.w===WKEY){if(mode==="overview")flyTo("drive",1.6);toast("You're already here")}else jumpTo(it.w,m);return}
+  if(it.kind==="floor"||it.kind==="outside"){if(it.w===WKEY){if(mode==="overview")flyTo("drive",1.6);toast("You're already here")}else jumpTo(it.w,"drive");return}
   if(mode==="overview")flyTo("drive",1.8)
   const ok=routeTo(it,!!msg);if(msg)toast(ok?msg:`Couldn't find a way to ${it.name} from here. Try Surprise me again.`);
 }
@@ -298,7 +284,7 @@ function surprise(){
   whereGo(it,it.kind==="desk"?`Surprise! Go say hi to ${it.name}${it.team?" ("+it.team+")":""}${where}`:`Surprise! Head to ${it.name}${where}`);
 }
 $("surprise").onclick=surprise;
-function rebuildScene(){clearRoot();buildWorld();buildCars();rebuildTags();restoreCups();setTarget(target);routeVisuals(true);updateGates();drawMapBase();labelsClear()}
+function rebuildScene(){clearRoot();buildWorld();buildCars();rebuildTags();restoreCups();setTarget(target);routeVisuals();updateGates();drawMapBase();labelsClear()}
 $("planT").onclick=()=>{planOn=!planOn;store.set("rc-plan",planOn?"1":"0");rebuildScene();renderStart()};
 $("suggestB").onclick=()=>{setOpts(false);openSuggest(WKEY)};
 function renderLegend(){
@@ -321,8 +307,11 @@ function buildIndex(){
   const E=extModel();if(E)for(const d of E.dests||[])if(isFinite(d.x))out.push({w:"campus",kind:"amenity",id:d.id,name:d.name,sub:d.sub||"Outside",x:d.x,z:d.z,a:d.a||0,s:(d.name+" "+(d.sub||"")).toLowerCase()});
   peopleIdx=out;findMyDesk();return out;
 }
+// the index's current entry for a place picked earlier (the data may have changed since): same floor and id (a desk also
+// the same person), else that person at their new desk; null when it's gone
+function freshDest(d){if(!d)return null;const ix=buildIndex();return ix.find(x=>x.w===d.w&&x.id===d.id&&(d.kind!=="desk"||x.name===d.name))||(d.kind==="desk"?ix.find(x=>x.kind==="desk"&&x.name===d.name):null)||null}
 const results=$("results");let resList=[],resSel=-1,picked=null;
-function openFind(keepPick){$("panel").classList.add("open");document.body.dataset.find="1";$("bOpts").setAttribute("aria-expanded","false");$("bFind").setAttribute("aria-expanded","true");if(document.pointerLockElement)document.exitPointerLock();const idx=buildIndex();$("findK").textContent=`${DATA.campus.name||"Campus"} · ${nf(idx.filter(x=>x.kind==="desk").length)} people · ${nf(idx.filter(x=>x.kind!=="desk").length)} rooms`;if(!keepPick){$("pick").hidden=true;picked=null}if(!keepPick||innerWidth>760)q.focus()}
+function openFind(keepPick){$("panel").classList.add("open");document.body.dataset.find="1";$("bOpts").setAttribute("aria-expanded","false");$("bFind").setAttribute("aria-expanded","true");const idx=buildIndex(),n=idx.filter(x=>x.kind==="desk").length,m=idx.length-n;$("findK").textContent=`${DATA.campus.name||"Campus"} · ${nf(n)} ${n===1?"person":"people"} · ${nf(m)} ${m===1?"room":"rooms"}`;if(!keepPick){$("pick").hidden=true;picked=null}if(!keepPick||innerWidth>760)q.focus()}
 function closeFind(){$("panel").classList.remove("open");document.body.dataset.find="0";$("bOpts").setAttribute("aria-expanded",String(optsOpen));$("bFind").setAttribute("aria-expanded","false");q.blur()}
 $("bFind").onclick=()=>$("panel").classList.contains("open")?closeFind():openFind();
 function search(v,keep){
@@ -333,32 +322,31 @@ function search(v,keep){
 const KIND_LABEL=it=>it.kind==="desk"?"":it.id==="kitchen"?"Kitchen":/^room:/.test(it.id)?"Room":"Place";
 function renderResults(list,msg){
   results.innerHTML="";resList=list;resSel=-1;
-  list.forEach((it,i)=>{const li=document.createElement("li"),b=document.createElement("button");b.type="button";b.setAttribute("role","option");b.id="res"+i;b.setAttribute("aria-selected","false");
+  list.forEach((it,i)=>{const li=document.createElement("li"),b=document.createElement("button");li.setAttribute("role","presentation");b.type="button";b.setAttribute("role","option");b.id="res"+i;b.setAttribute("aria-selected","false");
     const n=document.createElement("span");n.className="rn";n.textContent=it.name;const kl=KIND_LABEL(it);if(kl){const k=document.createElement("span");k.className="kd";k.textContent=kl;n.appendChild(k)}
     const m=document.createElement("span");m.className="rm";m.textContent=it.sub;b.append(n,m);b.onclick=()=>showPick(it);li.appendChild(b);results.appendChild(li)});
-  if(msg){const li=document.createElement("li");li.style.cssText="font-size:13px;color:var(--muted);padding:6px 8px";li.textContent=msg;results.appendChild(li)}
+  listMsg("findMsg",msg);
 }
 q.addEventListener("input",()=>{const v=q.value.trim();if(!v){renderResults([]);return}const hits=search(v);renderResults(hits,hits.length?"":`No one or nothing matches “${v}”.`)});
 q.addEventListener("keydown",e=>{
+  if(e.isComposing||e.keyCode===229)return;
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){if(!resList.length)return;e.preventDefault();resSel=(resSel+(e.key==="ArrowDown"?1:-1)+resList.length)%resList.length;results.querySelectorAll("button[role=option]").forEach((b,i)=>b.setAttribute("aria-selected",String(i===resSel)));q.setAttribute("aria-activedescendant","res"+resSel);const b=$("res"+resSel);b&&b.scrollIntoView({block:"nearest"})}
   else if(e.key==="Enter"){const it=resList[resSel>=0?resSel:0];if(it)showPick(it)}
 });
 function showPick(it){
   picked=it;$("pick").hidden=false;$("pickN").textContent=it.name;$("pickM").textContent=it.sub;
-  $("pRoute").textContent=mode==="walk"&&it.w===WKEY?"Walk me there":"Show route";
   $("pView").hidden=mode!=="overview"&&it.w===WKEY;$("pView").textContent=it.w===WKEY?"Show on floor":"See "+floorShort(it.w);
   $("pRace").hidden=it.w===WKEY&&Math.hypot(it.x-(WM.spawn||{x:0}).x,it.z-(WM.spawn||{z:0}).z)<6;
   pMeUI(it);
-  setTarget(it);routeVisuals(true);
+  setTarget(it);routeVisuals();
   $("pRoute").focus();
 }
 function pMeUI(it){const cs=deskClaimState(it);$("pMe").hidden=!cs||cs==="taken";$("pMe").textContent=cs==="mine"?"My look":"This is me"}
 $("pMe").onclick=()=>{const it=picked;if(!it)return;const claim=deskClaimState(it)!=="mine";if(innerWidth<=760)closeFind();openMe(it,claim)};
 $("pRoute").onclick=()=>{const it=picked;if(!it)return;
-  if(mode==="walk"&&it.w===WKEY){setTarget(it);tour={t:0,dur:Math.min(3.2,1+Math.hypot(it.x-walker.x,it.z-walker.z)/18),from:{x:walker.x,z:walker.z,yaw:walker.yaw,pitch:walker.pitch},to:{x:it.x,z:it.z,yaw:walker.yaw+angDiff(walker.yaw,it.a||0),pitch:-.32}};if(innerWidth<=760)closeFind();return}
   if(routeTo(it)){closeFind();if(mode==="overview")rvOpen()}};
 $("pRace").onclick=()=>{const it=picked;if(!it)return;closeFind();startRace(it)};
-$("pView").onclick=()=>{const it=picked;if(!it)return;closeFind();if(it.w!==WKEY)goFloor(it.w,it).then(()=>{if(mode!=="overview")flyTo("overview")});else{if(mode!=="overview")flyTo("overview");setTarget(it);routeVisuals(true);ov.tx=it.x*.5;ov.tz=it.z*.5}};
+$("pView").onclick=()=>{const it=picked;if(!it)return;closeFind();if(it.w!==WKEY)goFloor(it.w,it).then(()=>{if(mode!=="overview")flyTo("overview")});else{if(mode!=="overview")flyTo("overview");setTarget(it);routeVisuals();ov.tx=it.x*.5;ov.tz=it.z*.5}};
 $("rand").onclick=()=>{const ppl=buildIndex().filter(x=>x.kind==="desk");if(!ppl.length)return;const local=ppl.filter(x=>x.w===WKEY),pool_=local.length&&Math.random()<.6?local:ppl;showPick(pool_[Math.floor(Math.random()*pool_.length)])};
 $("clear").onclick=()=>{clearRoute();$("pick").hidden=true};
 let myDesk=null;
@@ -390,7 +378,7 @@ function labelsClear(){for(const i of liveLabels){const s=labelCache.get(i);if(s
 function updateLabels(){
   if(WKIND!=="floor"){if(liveLabels.size)labelsClear();return}
   let fxp,fzp,rng,max;
-  if(mode==="walk"){fxp=walker.x;fzp=walker.z;rng=7;max=36}else if(mode==="drive"&&!fly){fxp=me.x;fzp=me.z;rng=camMode==="top"?Math.min(9,topH*.9):5.5;max=camMode==="top"?44:26}else{rng=-1;max=0}
+  if(mode==="drive"&&!fly){fxp=me.x;fzp=me.z;rng=camMode==="top"?Math.min(9,topH*.9):5.5;max=camMode==="top"?44:26}else{rng=-1;max=0}
   const near=[],desks=WM.desks||[];if(rng>0)for(let i=0;i<desks.length;i++){const d=desks[i];if(d.person<0)continue;const dd=Math.abs(d.x-fxp)+Math.abs(d.z-fzp);if(dd<rng*1.42){const e=Math.hypot(d.x-fxp,d.z-fzp);if(e<rng)near.push([e,i])}}
   near.sort((a,b)=>a[0]-b[0]);const want=new Set(near.slice(0,max).map(a=>a[1]));if(target&&target.kind==="desk"&&target.w===WKEY&&target.di>=0&&mode!=="overview")want.add(target.di);
   for(const i of liveLabels)if(!want.has(i)){scene.remove(labelFor(i));liveLabels.delete(i)}
@@ -412,23 +400,17 @@ function pop(x,y,z,txt,col){const s=spriteFrom(textCanvas([txt],{size:52,pad:14,
 function popsFrame(dt){for(let i=pops.length-1;i>=0;i--){const p=pops[i];p.t+=dt;p.s.position.y+=dt*.5;const d=camera.position.distanceTo(p.s.position),k=clamp(d/3.2,1,26)*p.s.userData.h*(1+Math.min(1,p.t*6)*.3);p.s.scale.set(k*p.s.userData.ar,k,1);p.s.material.opacity=1-Math.max(0,(p.t-.5)/.4);if(p.t>.9){disposeSprite(p.s);pops.splice(i,1)}}}
 let hornCount=0,lastHonk=0;
 const HONK={car:["horn","HONK"],dog:["bark","WOOF"],cat:["meow","MEOW"]};
-function honk(){const n=performance.now();if(n-lastHonk<350)return;lastHonk=n;if(me.kind==="dog")me.woofReq=true;hornCount++;const h=HONK[me.kind]||HONK.car;SFX[h[0]](1);pop(me.x,me.y+.5+tagH(me.kind)-.36,me.z,h[1],paint);presDirty=true}
+function honk(){const n=performance.now();if(n-lastHonk<350)return;lastHonk=n;if(me.kind==="dog")me.woofReq=true;hornCount++;const h=HONK[me.kind]||HONK.car;SFX[h[0]](1);pop(me.x,me.y+.5+tagH(me.kind)-.36,me.z,h[1],paint)}
 const tagH=k=>k==="dog"?.66:k==="cat"?.52:.36;
 
-/* ---------- look card (walk: who you're looking at; drive: whose desk you're under / whose chair you bumped) ---------- */
-const ray=new THREE.Raycaster(),lookEl=$("look");ray.far=9;let lastLook=-2,bumpMsg=null;
+/* ---------- look card (while you drive: whose desk you're under / whose chair you bumped) ---------- */
+const lookEl=$("look");let lastLook=-2,bumpMsg=null;
 function deskInfo(di){const d=WM.desks[di],p=d&&d.person>=0?WM.people[d.person]:null;return{d,p}}
 function bumpedChair(ch){if(ch.desk<0)return;const{d,p}=deskInfo(ch.desk);if(!d)return;bumpMsg={i:ch.desk,t:performance.now(),txt:p?"You bumped "+p.name+"'s chair":"You bumped an open desk's chair"}}
 function underDesk(x,z){const desks=WM.desks||[];for(let k=0;k<desks.length;k++){const d=desks[k];if(d.arr==="hot"||d.arr==="lab")continue;const dx=x-d.x,dz=z-d.z;if(Math.abs(dx)>1.2||Math.abs(dz)>1.2)continue;const c=Math.cos(d.a||0),s=Math.sin(d.a||0),lx=dx*c-dz*s,lz=dx*s+dz*c,w=d.w||1.56,dd=d.dd||.78;if(Math.abs(lx)<w/2&&Math.abs(lz)<dd/2)return k}return -1}
 function updateLookCard(force){
   let i=null,title="",meta="";
-  if(WKIND==="floor"&&mode==="walk"&&!fly&&(WM.desks||[]).length){ray.setFromCamera({x:0,y:0},camera);const objs=[deskG&&deskG.mesh,...chairPickMeshes(),...figMeshes()].filter(Boolean);const h=objs.length?ray.intersectObjects(objs,false)[0]:null;
-    let di=h?(figDeskOf(h)>=0?figDeskOf(h):deskG&&h.object===deskG.mesh?instDesk[h.instanceId]:(chairOfHit(h)||{desk:-1}).desk):-1;
-    if(di<0){ // lab benches and shared tables are furniture, not desk tops: pick the nearest seat you're facing
-      let best=2.3;const fx_=-Math.sin(walker.yaw),fz_=-Math.cos(walker.yaw);
-      (WM.desks||[]).forEach((d,k)=>{const dx=d.x-walker.x,dz=d.z-walker.z,dist=Math.hypot(dx,dz);if(dist<best&&dist>.05&&(dx*fx_+dz*fz_)/dist>.8){best=dist;di=k}})}
-    if(di>=0){const{d,p}=deskInfo(di);i=di;title=p?p.name+(isMyDesk(di)?" (you)":""):"Open desk";meta=p?`${p.title?p.title+" · ":""}${p.team||""} · ${d.id}`:`${d.id} · Bookable desk`}}
-  else if(WKIND==="floor"&&mode==="drive"&&!fly){
+  if(WKIND==="floor"&&mode==="drive"&&!fly){
     if(bumpMsg&&performance.now()-bumpMsg.t<1800){i=1e6+bumpMsg.i;title=bumpMsg.txt;const{d,p}=deskInfo(bumpMsg.i);meta=p?`${p.title?p.title+" · ":""}${d.id}`:d.id}
     else{const k=underDesk(me.x,me.z);if(k>=0){const{d,p}=deskInfo(k);i=k;const on=me.y>.5;title=p?(on?"On ":"Under ")+(isMyDesk(k)?"your desk":p.name+"'s desk"):(on?"On an open desk":"Under an open desk");meta=p?`${p.title?p.title+" · ":""}${p.team||""}`:d.id}}
   }
@@ -468,19 +450,18 @@ function drawMap(){
   mg.clearRect(0,0,map.width,map.height);mg.drawImage(mbase,0,0);
   const leg=race?{pts:race.pts}:curLeg();
   if(leg&&leg.pts&&leg.pts.length>1){mg.strokeStyle=S.acc;mg.lineWidth=3;mg.lineJoin="round";mg.beginPath();leg.pts.forEach((p,i)=>i?mg.lineTo(mx(p[0]),mz(p[1])):mg.moveTo(mx(p[0]),mz(p[1])));mg.stroke();const e=leg.pts[leg.pts.length-1];mg.fillStyle=S.acc;mg.beginPath();mg.arc(mx(e[0]),mz(e[1]),6,0,7);mg.fill()}
-  else{const obj=objective();if(obj){mg.strokeStyle=S.acc;mg.setLineDash([6,6]);mg.lineWidth=2;mg.beginPath();const p=mode==="walk"?walker:me;mg.moveTo(mx(p.x),mz(p.z));mg.lineTo(mx(obj.x),mz(obj.z));mg.stroke();mg.setLineDash([]);mg.fillStyle=S.acc;mg.beginPath();mg.arc(mx(obj.x),mz(obj.z),7,0,7);mg.fill()}}
+  else{const obj=objective();if(obj){mg.strokeStyle=S.acc;mg.setLineDash([6,6]);mg.lineWidth=2;mg.beginPath();mg.moveTo(mx(me.x),mz(me.z));mg.lineTo(mx(obj.x),mz(obj.z));mg.stroke();mg.setLineDash([]);mg.fillStyle=S.acc;mg.beginPath();mg.arc(mx(obj.x),mz(obj.z),7,0,7);mg.fill()}}
   if(BOTPATH.length)mapArrow(bot.x,bot.z,bot.h,bot.paint);
-  for(const r of remotes.values()){if(!r.has||r.w!==WKEY||r.m==="o")continue;if(r.m==="w"&&r.wx!=null){mg.fillStyle=r.paint;mg.beginPath();mg.arc(mx(r.wx),mz(r.wz),5,0,7);mg.fill()}mapArrow(r.car.x,r.car.z,r.car.h,r.paint)}
-  if(mode==="walk"){mg.save();mg.translate(mx(walker.x),mz(walker.z));mg.rotate(-walker.yaw);mg.fillStyle=S.ui==="dark"?"rgba(255,255,255,.15)":"rgba(31,36,33,.15)";mg.beginPath();mg.moveTo(0,0);mg.arc(0,0,40,-Math.PI/2-.6,-Math.PI/2+.6);mg.fill();mg.restore();mapArrow(walker.x,walker.z,walker.yaw,S.ui==="dark"?"#ffffff":"#1F2421",true)}
+  for(const r of remotes.values()){if(!r.has||r.w!==WKEY||r.m==="o")continue;mapArrow(r.car.x,r.car.z,r.car.h,r.paint)}
   mapArrow(me.x,me.z,me.h,paint,mode==="drive");
-  const p=mode==="walk"?walker:me;$("coords").textContent=`${p.x.toFixed(0)}, ${p.z.toFixed(0)} m`;
+  $("coords").textContent=`${me.x.toFixed(0)}, ${me.z.toFixed(0)} m`;
 }
-function objective(){if(run&&run.phase!=="done"){const s=ROUTE[run.stage];return{x:s.x,z:s.z,k:"run",s}}if(race){const g=race.gates[race.gi];return g?{x:g.x,z:g.z,k:"race"}:null}if(target&&target.w===WKEY)return{x:target.x,z:target.z,k:"pin"};return null}
+function objective(){if(run){const s=ROUTE[run.stage];return{x:s.x,z:s.z,k:"run",s}}if(race){const g=race.gates[race.gi];return g?{x:g.x,z:g.z,k:"race"}:null}if(target&&target.w===WKEY)return{x:target.x,z:target.z,k:"pin"};return null}
 
 /* ---------- HUD ---------- */
 const statusEl=$("status");let statusKey="";
 const ARROW='<svg class="cmp" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 18-7-4-7 4z" fill="currentColor"/></svg>';
-let hudSk=-1,hudTier=-1,hudLock=null,hudTag=null;
+let hudSk=-1,hudTier=-1,hudLock=null,hudTag=null,cmpDeg=0;
 function hudFrame(){
   const sp=Math.abs(me.vF)*3.6;$("spd").textContent=Math.round(sp);
   $("boostBar").style.transform=`scaleX(${me.boost.toFixed(3)})`;
@@ -495,9 +476,9 @@ function hudFrame(){
     if(key!==statusKey){statusKey=key;statusEl.innerHTML='<span class="tx"><em></em> is racing to <em></em></span><button class="tb" type="button" id="joinB">Join race <kbd>Y</kbd></button>';const ems=statusEl.querySelectorAll("em");ems[0].textContent=joinable.r.name||"A coworker";ems[1].textContent=joinable.rc.n;$("joinB").onclick=joinRace}
     statusEl.hidden=false;return;
   }
-  const p=mode==="walk"?walker:me;let kind=null,tx,tz,txt,em="",dist,clock=null,closable=false;
-  if(run){const s=ROUTE[run.stage];kind="run";tx=s.x;tz=s.z;clock=run.t;txt=run.phase==="count"?"Get ready":s.k==="pickup"?"Next: kitchen":"Deliver to <em></em>";em=s.name||"";dist=Math.hypot(tx-p.x,tz-p.z)}
-  else if(race){const g=race.gates[race.gi]||race.gates[race.gates.length-1];kind="race";tx=g.x;tz=g.z;clock=race.t;txt=race.phase==="count"?"Get ready":`Gate ${race.gi+1}/${race.gates.length} · <em></em>`;em=race.dest.name;dist=Math.hypot(tx-p.x,tz-p.z)}
+  let kind=null,tx,tz,txt,em="",dist,clock=null,closable=false;
+  if(run){const s=ROUTE[run.stage];kind="run";tx=s.x;tz=s.z;clock=run.t;txt=run.phase==="count"?"Get ready":s.k==="pickup"?"Next: kitchen":"Deliver to <em></em>";em=s.name||"";dist=Math.hypot(tx-me.x,tz-me.z)}
+  else if(race){const g=race.gates[race.gi]||race.gates[race.gates.length-1];kind="race";tx=g.x;tz=g.z;clock=race.t;txt=race.phase==="count"?"Get ready":`Gate ${race.gi+1}/${race.gates.length} · <em></em>`;em=race.dest.name;dist=Math.hypot(tx-me.x,tz-me.z)}
   else if(route){const leg=curLeg();closable=true;
     if(leg&&route.tr){kind="route";const a=route.tr.ahead||leg.pts[leg.pts.length-1];tx=a[0];tz=a[1];dist=route.tr.remain;
       if(leg.end.kind==="dest"){txt=route.arrived?"Arrived at <em></em>":"To <em></em>";em=route.to.name}else{txt="<em></em>";em=leg.end.label||"Keep going"}
@@ -507,14 +488,16 @@ function hudFrame(){
       if(st&&st.short){txt="<em></em>";em=st.short;if(st.li===route.li&&isFinite(st.s))dist=st.s-route.tr.along>.5?st.s-route.tr.along:null; // (a start step is right here: no distance)
         if(st.n!==route.said){route.said=st.n;$("dirLive").textContent=st.text}}}
     else{kind="route";tx=route.to.x;tz=route.to.z;dist=null;txt="Finding a route to <em></em>";em=route.to.name}}
-  else if(target&&target.w===WKEY){kind="pin";closable=true;tx=target.x;tz=target.z;dist=Math.hypot(tx-p.x,tz-p.z);txt="Pinned: <em></em>";em=target.name}
-  else if(target){kind="pin";closable=true;tx=p.x;tz=p.z-1;dist=null;txt="<em></em> is on "+esc(floorShort(target.w)).replace(/[<>&]/g,"")+" · open Find for a route";em=target.name}
+  else if(target&&target.w===WKEY){kind="pin";closable=true;tx=target.x;tz=target.z;dist=Math.hypot(tx-me.x,tz-me.z);txt="Pinned: <em></em>";em=target.name}
+  // on another floor: no direction to point (the arrow hides); a short name like "R&D" shows as typed
+  else if(target){kind="pin";closable=true;tx=me.x;tz=me.z-1;dist=null;txt="<em></em> is on "+String(floorShort(target.w)||"").replace(/[&<>]/g,c=>c==="&"?"&amp;":c==="<"?"&lt;":"&gt;")+" · open Find for a route";em=target.name}
   if(!kind){if(!statusEl.hidden)statusEl.hidden=true;statusKey="";return}
   const key=kind+"|"+txt+"|"+em+"|"+(clock!=null)+closable;
   if(key!==statusKey){statusKey=key;statusEl.innerHTML=ARROW+(clock!=null?'<span class="tmr"></span>':"")+'<span class="tx">'+txt+'<span class="ds"></span></span>'+(closable?'<button class="x" type="button" aria-label="Clear route" title="Clear route (X)">×</button>':"");const e=statusEl.querySelector("em");if(e)e.textContent=em;const x=statusEl.querySelector(".x");if(x)x.onclick=()=>{clearRoute();$("pick").hidden=true}}
   statusEl.hidden=false;
-  const camYaw=Math.atan2(-(camLook.x-camPos.x),-(camLook.z-camPos.z)),bearing=Math.atan2(-(tx-p.x),-(tz-p.z)),rel=camMode==="top"&&mode==="drive"?-bearing:-angDiff(camYaw,bearing);
-  statusEl.querySelector(".cmp").style.transform=`rotate(${(rel*180/Math.PI).toFixed(1)}deg)`;
+  const camYaw=Math.atan2(-(camLook.x-camPos.x),-(camLook.z-camPos.z)),bearing=Math.atan2(-(tx-me.x),-(tz-me.z)),rel=camMode==="top"&&mode==="drive"?-bearing:-angDiff(camYaw,bearing);
+  // turn the arrow the short way round (rel jumps from +180° to -180° when the target is right behind you)
+  {const c=statusEl.querySelector(".cmp"),d=rel*180/Math.PI;cmpDeg+=((d-cmpDeg)%360+540)%360-180;c.style.transform=`rotate(${cmpDeg.toFixed(1)}deg)`;c.style.visibility=kind==="pin"&&dist==null?"hidden":""}
   statusEl.querySelector(".ds").textContent=dist!=null?" · "+Math.max(0,dist).toFixed(0)+" m":"";
   const tm=statusEl.querySelector(".tmr");if(tm)tm.textContent=fmt(clock||0);
 }
@@ -523,12 +506,11 @@ function setHelp(){
   if(mode==="drive")h.innerHTML=me.kind==="car"?"<kbd>W A S D</kbd> drive · <kbd>Space</kbd> drift (hold through a turn: turbo) · <kbd>J</kbd> jump · <kbd>Shift</kbd> boost · <kbd>H</kbd> horn · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look · <kbd>G</kbd> map"
     :me.kind==="dog"?"<kbd>W A S D</kbd> run · <kbd>Space</kbd> jump · <kbd>Shift</kbd> sprint · <kbd>H</kbd> big woof (pushes chairs) · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look · <kbd>G</kbd> map"
     :"<kbd>W A S D</kbd> run · <kbd>Space</kbd> jump, again or hold to double jump · <kbd>Shift</kbd> sprint · <kbd>H</kbd> meow · <kbd>V</kbd> camera · <kbd>/</kbd> find · <kbd>R</kbd> restart · <kbd>X</kbd> clear route · <kbd>L</kbd> my look · <kbd>G</kbd> map";
-  else if(mode==="walk")h.innerHTML="<kbd>Click</kbd> to look around · <kbd>W A S D</kbd> walk · <kbd>Shift</kbd> run · <kbd>/</kbd> find · <kbd>L</kbd> my look · <kbd>G</kbd> map · <kbd>Esc</kbd> free mouse";
   else h.innerHTML="";
 }
 
 /* ---------- results + leaderboards (one doc per person: races/<id> = {t:{raceKey:seconds}, paint, at}) ---------- */
-let raceDocs=[],myRaces={},lbLoaded=false,lbFresh=false,lbTimedOut=false;
+let raceDocs=[],myRaces={},lbLoaded=false,lbFresh=false,lbTimedOut=false,lbErr=false; // lbErr: the races listener failed (for good)
 const validT=v=>typeof v==="number"&&isFinite(v)&&v>.5&&v<3600;
 let postDenied=false; // set when a time save is refused for access (rules: races/<you> needs Contributor)
 function bestOf(key){const v=myRaces[key];return validT(v)?v:null}
@@ -548,7 +530,7 @@ async function renderBoard(){
   $("boardH").textContent="Fastest coffee runs · "+floorShort(WKEY)+avSuffix();
   if(!db){ol.innerHTML="";note.textContent="Times aren't saved in this view, but you can still race the clock.";return}
   const seq=++boardSeq,key=boardKey(WKEY+":coffee"),list=boardFor(key,10);if(await fillBoard(ol,list,()=>seq===boardSeq)===false||seq!==boardSeq)return;
-  if(!lbLoaded){note.textContent=lbTimedOut?"Can't reach the leaderboard yet.":"Loading times…";return}
+  if(!lbLoaded){note.textContent=lbErr?"The leaderboard is unavailable right now.":lbTimedOut?"Can't reach the leaderboard yet.":"Loading times…";return}
   const mine=bestOf(key);
   const denied=postDenied||(db&&!myId);
   note.textContent=(lbTimedOut&&!lbFresh?"Times may be out of date. ":"")+(list.length?(mine!=null?"Your best here: "+fmt(mine):denied?"Posting a time needs Contributor access to this page.":"Press Coffee run while driving to set a time."):(denied?"No times yet. Posting a time needs Contributor access to this page.":"No times on this floor yet. Press Coffee run while driving to set the first."));
@@ -559,7 +541,8 @@ function showResult(key,t,title,again,againLabel){
   $("resK").textContent=title;$("resT").textContent=fmt(t);
   $("resM").textContent=isBest?(prev==null?"Your first time here.":"New personal best, "+(prev-t).toFixed(2)+"s faster."):"Your best is "+fmt(prev)+".";
   $("again").textContent=againLabel||"Go again";$("again").onclick=()=>{closeResult();again&&again()};
-  fillBoard($("resBoard"),boardFor(key,5));
+  // the top five with the time you just set (the board's snapshot doesn't have it yet)
+  const top=boardFor(key,1000).filter(d=>d.id!==myId),b=bestOf(key);if(db&&myId&&b!=null&&!postDenied)top.push({id:myId,t:b,paint});top.sort((x,y)=>x.t-y.t);fillBoard($("resBoard"),top.slice(0,5));
   $("result").hidden=false;$("again").focus();
   if(isBest)saveTime(key,t);
 }
@@ -586,30 +569,30 @@ function startBoard(){
   if(!db){renderBoard();return}
   const tm=setTimeout(()=>{lbTimedOut=true;renderBoard()},10000);
   try{
-    db.collection("races").limit(1000).onSnapshot(s=>{if(!s.metadata.fromCache){lbFresh=true;clearTimeout(tm)}lbLoaded=true;raceDocs=s.docs;renderBoard()},()=>{clearTimeout(tm);lbLoaded=false;$("boardNote").textContent="The leaderboard is unavailable right now."});
+    db.collection("races").limit(1000).onSnapshot(s=>{if(!s.metadata.fromCache){lbFresh=true;clearTimeout(tm)}lbLoaded=true;raceDocs=s.docs;renderBoard()},()=>{clearTimeout(tm);lbLoaded=false;lbErr=true;renderBoard()});
     if(myId)db.doc("races/"+myId).onSnapshot(d=>{const v=d.exists?d.data():null;if(v&&v.t&&typeof v.t==="object")for(const k in v.t){if(validT(v.t[k])&&(myRaces[k]==null||v.t[k]<myRaces[k]))myRaces[k]=v.t[k]}renderBoard()},()=>{});
-  }catch(_){clearTimeout(tm);$("boardNote").textContent="The leaderboard is unavailable right now."}
+  }catch(_){clearTimeout(tm);lbErr=true;renderBoard()}
 }
 
 /* ---------- multiplayer: presence (who's where), names, race invites ---------- */
 const capUse=n=>{try{return(window.claude&&typeof window.claude.use==="function")?Promise.resolve(window.claude.use(n)).catch(()=>null):Promise.resolve(null)}catch(_){return Promise.resolve(null)}};
-let roomSettled=false,user=null,db=null,room=null,assets=null,downloads=null,myId=null,myName="",canWrite=null,canSetup=false,presDirty=true,presT=0,lastPres="";
-const remotes=new Map();let joinable=null,myPeer=null; // myPeer: this tab's own id in the room
+let roomSettled=false,user=null,db=null,room=null,assets=null,downloads=null,myId=null,myName="",canSetup=false,presT=0,lastPres="";
+const remotes=new Map();let joinable=null;
 function num(v,a,b){return typeof v==="number"&&isFinite(v)?clamp(v,a,b):null}
 const WKEY_RE=/^(campus|[A-Za-z0-9]{1,8}-\d{1,2})$/;
 function syncPeers(peers){
-  const seen=new Set(),now=performance.now();
+  const seen=new Set(),now=performance.now();let rn=false,rs=false; // rn: someone came, went or signed in (look up names); rs: a roster line changed
   for(const p of peers){
-    if(p.sameTab){myPeer=p.peer;continue}if(p.kind!=="viewer")continue;seen.add(p.peer);
+    if(p.sameTab||p.kind!=="viewer")continue;seen.add(p.peer);
     let r=remotes.get(p.peer);
-    if(!r){r={peer:p.peer,uid:null,car:newCar(0,0,0,"#9AA0A6"),paint:"#9AA0A6",name:"",m:"o",w:"",has:false,tx:0,tz:0,ty:0,th:0,tp:0,tr:0,vx:0,vz:0,t:0,pres:null,tag:null,wvis:null,isMe:p.isMe,rc:null};remotes.set(p.peer,r)}
+    if(!r){r={peer:p.peer,uid:null,car:newCar(0,0,0,"#9AA0A6"),paint:"#9AA0A6",name:"",m:"o",w:"",has:false,tx:0,tz:0,ty:0,th:0,tp:0,tr:0,vx:0,vz:0,t:0,pres:null,tag:null,isMe:p.isMe,rc:null};remotes.set(p.peer,r);rn=true}
     if(r.pres===p.presence)continue;r.pres=p.presence;const pr=p.presence||{};
-    r.uid=p.by||(typeof pr.u==="string"&&pr.u.length<200?pr.u:null);
+    const uid=p.by||(typeof pr.u==="string"&&pr.u.length<200?pr.u:null);if(uid!==r.uid){r.uid=uid;rn=true}
     const av=pr.av==="dog"||pr.av==="cat"?pr.av:"car";if(av!==r.car.kind){r.car.kind=av;dropVis(r.car.vis);r.car.vis=null}
-    r.m=pr.m==="d"||pr.m==="w"?pr.m:"o";
+    const md=pr.m==="d"?"d":"o";if(md!==r.m){r.m=md;rs=true} // (an older view still sending "w" shows as looking)
     const w=typeof pr.w==="string"&&WKEY_RE.test(pr.w)?pr.w:"";
-    if(w!==r.w){r.w=w;r.has=false;if(r.car.vis){dropVis(r.car.vis);r.car.vis=null}if(r.wvis){dropVis(r.wvis);r.wvis=null}}
-    const c=HEX.test(pr.c)?pr.c:"#9AA0A6";if(c!==r.paint){r.paint=c;r.car.paint=c;dropVis(r.car.vis);r.car.vis=null;dropVis(r.wvis);r.wvis=null;disposeSprite(r.tag);r.tag=null}
+    if(w!==r.w){r.w=w;r.has=false;rs=true;if(r.car.vis){dropVis(r.car.vis);r.car.vis=null}}
+    const c=HEX.test(pr.c)?pr.c:"#9AA0A6";if(c!==r.paint){r.paint=c;r.car.paint=c;rs=true;dropVis(r.car.vis);r.car.vis=null;disposeSprite(r.tag);r.tag=null}
     const x=num(pr.x,-400,400),z=num(pr.z,-400,400),h=num(pr.h,-1e5,1e5);
     if(x!=null&&z!=null&&h!=null){
       if(r.has){const dtm=Math.max(.04,(now-r.t)/1000);r.vx=lerp(r.vx,clamp((x-r.tx)/dtm,-15,15),.5);r.vz=lerp(r.vz,clamp((z-r.tz)/dtm,-15,15),.5)}else{r.car.x=x;r.car.z=z;r.car.h=h}
@@ -617,10 +600,9 @@ function syncPeers(peers){
       r.car.air=pr.a===1;r.car.vF=num(pr.s,-20,20)||0;r.car.steer=num(pr.st,-1,1)||0;r.car.boosting=pr.b===1;r.car.drift=pr.d===1;r.car.driftDir=Math.sign(r.car.steer)||1;r.car.driftTier=r.car.drift?num(pr.dc,0,2)||0:0;r.car.driftT=r.car.driftTier===2?1.2:r.car.driftTier?.8:0;
     }
     if(r.m!=="d"){r.vx=r.vz=0}
-    r.wx=num(pr.wx,-400,400);r.wz=num(pr.wz,-400,400);r.wy=num(pr.wy,-1e5,1e5)||0;
     const rc=pr.rc&&typeof pr.rc==="object"&&typeof pr.rc.k==="string"&&pr.rc.k.length<140&&num(pr.rc.t0,0,1e15)!=null?{k:pr.rc.k,t0:pr.rc.t0,n:typeof pr.rc.n==="string"?pr.rc.n.slice(0,60):"a race"}:null;
     if(rc&&(!r.rc||r.rc.t0!==rc.t0)&&r.w===WKEY&&mode==="drive"&&!race&&!run&&Date.now()-rc.t0<2600&&rc.t0<Date.now()+1500){joinable={r,rc,until:performance.now()+3000};toast(`${r.name||"A coworker"} is racing to ${rc.n} · ${document.body.classList.contains("touch")?"tap Join race":"press Y to join"}`)}
-    r.rc=rc;
+    if(!!rc!==!!r.rc)rs=true;r.rc=rc;
     // presence is untrusted: at most one remote horn per 200 ms, and none queued up while hidden or in the editor
     const hk=typeof pr.hk==="number"?pr.hk:0;if(r.hk!==undefined&&hk>r.hk&&r.has&&r.w===WKEY&&!edOpen&&!document.hidden&&now-(r.hkAt||0)>200){r.hkAt=now;const d=camera.position.distanceTo(_P.set(r.car.x,r.car.y,r.car.z));const h=HONK[r.car.kind]||HONK.car;SFX[h[0]](clamp(1-d/30,.12,1));pop(r.car.x,r.car.y+.5,r.car.z,h[1],r.paint)}r.hk=hk;
     // their skills: a turbo, a woof (which also scatters the chairs here), a double jump
@@ -629,12 +611,12 @@ function syncPeers(peers){
       if(vol>.04){
         if((ev==="t1"||ev==="t2")&&kd==="car"&&now-(r.fxAt||0)>300){r.fxAt=now;skillFx(r.car,"turbo",vol,ev==="t2"?2:1)}
         else if(ev==="j"&&kd==="cat"&&now-(r.fxAt||0)>300){r.fxAt=now;skillFx(r.car,"jump2",vol)}
-        else if(ev==="w"&&kd==="dog"&&now-(r.woofAt||0)>1200){r.woofAt=now;skillFx(r.car,"woof",vol);if(!(run&&run.phase!=="done")&&!race)woofAt(r.car.x,r.car.z,r.car)}
+        else if(ev==="w"&&kd==="dog"&&now-(r.woofAt||0)>1200){r.woofAt=now;skillFx(r.car,"woof",vol);if(!run&&!race)woofAt(r.car.x,r.car.z,r.car)}
       }}
     r.sx=sx;
   }
-  for(const [k,r] of remotes)if(!seen.has(k)){removeRemote(r);remotes.delete(k)}
-  resolveNames();
+  for(const [k,r] of remotes)if(!seen.has(k)){removeRemote(r);remotes.delete(k);rn=true}
+  if(rn)resolveNames();else if(rs)renderRoster(); // (presence comes up to once a frame: no rebuild when only positions moved)
 }
 function joinRace(){
   if(!joinable||performance.now()>joinable.until||mode!=="drive"){toast("No race to join right now.");return}
@@ -643,48 +625,47 @@ function joinRace(){
   if(Date.now()-rc.t0>2900){toast("Too late to join that one.");return}
   startRace(dest,rc.t0);
 }
-function removeRemote(r){dropVis(r.car.vis);r.car.vis=null;dropVis(r.wvis);r.wvis=null;disposeSprite(r.tag);r.tag=null}
-let nameBusy=false,namePending=false;
+function removeRemote(r){dropVis(r.car.vis);r.car.vis=null;disposeSprite(r.tag);r.tag=null}
+let nameBusy=false,namePending=false,nameTries=0;
 async function resolveNames(){
   if(!user){renderRoster();return}if(nameBusy){namePending=true;return}nameBusy=true;namePending=false;
   try{
     const ids=[...new Set([...remotes.values()].map(r=>r.uid).filter(Boolean).concat(myId?[myId]:[]))];
-    if(ids.length){const ps=await user.profiles(ids);for(const r of remotes.values()){const nm=(r.uid&&ps[r.uid]&&ps[r.uid].name)||"";if(nm!==r.name){r.name=nm;disposeSprite(r.tag);r.tag=null}}const mn=(myId&&ps[myId]&&ps[myId].name)||"";if(mn!==myName){myName=mn;disposeSprite(meTag);meTag=tagSprite(myName||"You",paint);tags.add(meTag);findMyDesk();renderStart()}}
-  }catch(_){}
+    if(ids.length){const ps=await user.profiles(ids);nameTries=0;for(const r of remotes.values()){const nm=(r.uid&&ps[r.uid]&&ps[r.uid].name)||"";if(nm!==r.name){r.name=nm;disposeSprite(r.tag);r.tag=null}}const mn=(myId&&ps[myId]&&ps[myId].name)||"";if(mn!==myName){myName=mn;disposeSprite(meTag);meTag=tagSprite(myName||"You",paint);tags.add(meTag);findMyDesk();renderStart()}}
+  }catch(_){if(nameTries<3)setTimeout(resolveNames,3000*++nameTries)} // (a few tries: names now resolve only when someone joins or leaves)
   nameBusy=false;renderRoster();if(namePending)resolveNames();
 }
 function remoteFrame(dt,now){
   let drawn=0;
   for(const r of remotes.values()){
-    // only people driving or walking on this floor get a car; viewers in the overview stay in the roster only
+    // only people driving on this floor get a car; viewers in the overview stay in the roster only
     if(!r.has)continue;const c=r.car,here=r.w===WKEY&&r.m!=="o"&&drawn<16;if(here)drawn++;
-    if(!here){if(c.vis)c.vis.g.visible=false;if(r.wvis)r.wvis.visible=false;if(r.tag)r.tag.visible=false;continue}
+    if(!here){if(c.vis)c.vis.g.visible=false;if(r.tag)r.tag.visible=false;continue}
     if(!c.vis&&root)c.vis=makeAvatar(c.kind,r.paint);if(c.vis)c.vis.g.visible=true;
-    const lead=Math.min(.3,(now-r.t)/1000),px=r.tx+r.vx*lead,pz=r.tz+r.vz*lead;
+    // run ahead of the last update by at most .3 s; a car that stopped sends no more, so ease back onto where it stopped
+    const age=(now-r.t)/1000,lead=age<.3?age:Math.max(0,.6-age),px=r.tx+r.vx*lead,pz=r.tz+r.vz*lead;
     if(Math.hypot(px-c.x,pz-c.z)>4){c.x=px;c.z=pz}
     const k=1-Math.exp(-dt*10);c.x+=(px-c.x)*k;c.z+=(pz-c.z)*k;c.y+=(r.ty-c.y)*(1-Math.exp(-dt*16));c.h+=angDiff(c.h,r.th)*k;c.pitch+=(r.tp-c.pitch)*k;c.roll+=(r.tr-c.roll)*k;c.vx=r.vx;c.vz=r.vz;c.lat=0;
     syncCar(c,dt,true);
     if(!r.tag){r.tag=tagSprite(r.name||"Coworker",r.paint);tags.add(r.tag)}r.tag.visible=true;
-    if(r.m==="w"&&r.wx!=null){if(!r.wvis&&root)r.wvis=makeWalker(r.paint);if(r.wvis){r.wvis.visible=true;r.wvis.position.set(r.wx,0,r.wz);r.wvis.rotation.y=r.wy}placeTag(r.tag,r.wx,1.75,r.wz)}
-    else{if(r.wvis)r.wvis.visible=false;placeTag(r.tag,c.x,c.y+tagH(c.kind),c.z)}
+    placeTag(r.tag,c.x,c.y+tagH(c.kind),c.z);
   }
 }
 function renderRoster(){
   const ul=$("roster");ul.innerHTML="";
   const add=(col,name,state,you)=>{const li=document.createElement("li");const d=document.createElement("i");d.className="dot";d.style.background=col;const n=document.createElement("span");n.className="nm";n.textContent=name;li.append(d,n);if(you){const y=document.createElement("span");y.className="you";y.textContent="you";li.append(y)}const s=document.createElement("span");s.className="st";s.textContent=state;li.append(s);ul.appendChild(li)};
-  const st=(m,w,rc)=>(rc?"racing":m==="d"||m==="drive"?"driving":m==="w"||m==="walk"?"walking":"looking")+(w?" · "+floorShort(w):"");
+  const st=(m,w,rc)=>(rc?"racing":m==="d"||m==="drive"?"driving":"looking")+(w?" · "+floorShort(w):"");
   add(paint,myName||"You",st(mode,WKEY,race),true);
   for(const r of remotes.values())add(r.paint,r.name||"Coworker",st(r.m,r.w,r.rc),r.isMe);
   $("rosterNote").textContent=room?(remotes.size||!roomSettled?"":"Just you so far. Share this page and coworkers' cars show up here live."):"Live driving with coworkers isn't available in this view.";
 }
 function sendPresence(){
   if(!room)return;
-  const m=mode==="drive"?"d":mode==="walk"?"w":"o",r2=v=>Math.round(v*100)/100;
+  const m=mode==="drive"?"d":"o",r2=v=>Math.round(v*100)/100;
   const o={v:2,m,w:WKEY,c:paint,x:r2(me.x),z:r2(me.z),y:r2(me.y),h:Math.round(me.h*1000)/1000,p:r2(me.pitch),r:r2(me.roll),s:Math.round(me.vF*10)/10,st:r2(me.steer),b:me.boosting||me.turboT>0?1:0,d:me.drift?1:0,hk:hornCount};
   // presence merges per field: send null (never omit) so a cleared value doesn't stick for everyone else
   o.dc=me.drift&&me.driftTier?(me.driftT>1.1?2:me.driftTier):null;if(me.sx){o.sx=me.sx;o.sl=me.sl;o.sk=me.skEv}
   if(myId)o.u=myId;
-  if(mode==="walk"){o.wx=r2(walker.x);o.wz=r2(walker.z);o.wy=r2(walker.yaw)}else{o.wx=null;o.wz=null;o.wy=null}
   o.rc=race?{k:race.key,t0:race.t0,n:race.dest.name.slice(0,60)}:null;
   o.av=me.kind!=="car"?me.kind:null;o.a=me.air?1:null;
   const key=JSON.stringify(o);if(key===lastPres)return;lastPres=key;
@@ -715,7 +696,7 @@ function mergeData(first){
     const k=CAMPUS.key(b.id,f),demoF=DEMO.floors[k]&&DEMO.floors[k].b===b.id?DEMO.floors[k]:null,dbF=dbFloors[k];
     // sample mode shows the sample people: floors the owner drew by hand stay, layouts generated from a real headcount don't
     floors[k]=real?(dbF||demoF):((dbF&&!dbF.auto)?dbF:demoF);
-    rosters[k]=real?(dbRosters[k]||[]):(dbF&&!dbF.auto?CAMPUS.sampleSeat(dbF,DEMO.rosters[k]||[]):(DEMO.rosters[k]||[]));
+    rosters[k]=real?(dbRosters[k]||[]):(dbF&&!dbF.auto?CAMPUS.sampleSeat(dbF,DEMO.rosters[k]||[],teams):(DEMO.rosters[k]||[]));
   }
   for(const b of campus.buildings)for(let f=1;f<=b.floors;f++){const k=CAMPUS.key(b.id,f);if(!floors[k])floors[k]=blankSpec(b,f)}
   if(first||!prev){invalidate();return{all:true,changed:new Set(Object.keys(floors)),campus:true}}
@@ -732,10 +713,10 @@ let mergeT=0,applying=false;
 function scheduleMerge(){clearTimeout(mergeT);mergeT=setTimeout(()=>{if(edOpen||applying){scheduleMerge();return}const ch=mergeData();if(ch)applyChange(ch);else if(seen.c)bootLate=false},250)}
 // rebuild the viewer's world only if what they're standing in changed; otherwise just refresh lists and cards
 function applyChange(ch){
-  if(bootLate&&seen.c){bootLate=false;refreshWorld(true);if(route)routeTo(route.to,true);return} // the page's campus arrived after the 4 s fallback
+  if(bootLate&&seen.c){bootLate=false;refreshWorld(true);if(route){const d=freshDest(route.to);if(d)routeTo(d,true);else{const n=route.to.name;clearRoute();toast(n+" isn't on the map any more.")}}return} // the page's campus arrived after the 4 s fallback
   const here=WKEY==="campus"?ch.campus:(ch.all||ch.changed.has(WKEY)||!floorKeys().includes(WKEY));
   if(here){refreshWorld();return}
-  peopleIdx=null;recomputeLooks();findMyDesk();if(route)routeTo(route.to,true);updateBrand();renderStart();if(!$("setup").hidden)renderSetup();mapRefresh();
+  peopleIdx=null;recomputeLooks();findMyDesk();if(route){const d=freshDest(route.to);if(d)routeTo(d,true);else{const n=route.to.name;clearRoute();toast(n+" isn't on the map any more.")}}updateBrand();renderStart();if(!$("setup").hidden)renderSetup();mapRefresh();
 }
 function refreshWorld(boot){
   const keys=floorKeys();
@@ -746,19 +727,20 @@ function refreshWorld(boot){
   }
   // keep the viewer where they are (and moving) if their floor still exists
   const key=WKEY==="campus"||keys.includes(WKEY)?WKEY:"campus";
-  const p=mode==="walk"?{x:walker.x,z:walker.z,a:walker.yaw}:{x:me.x,z:me.z,a:me.h},m=mode,hadRun=!!run,vel={vx:me.vx,vz:me.vz,vF:me.vF,boost:me.boost};
+  const p={x:me.x,z:me.z,a:me.h},m=mode,hadRun=!!run,vel={vx:me.vx,vz:me.vz,vF:me.vF,boost:me.boost};
   enterWorld(key,mode==="overview"?null:p);
-  if(m!=="overview"&&mode===m){if(m==="walk"){walker.x=p.x;walker.z=p.z}else{spawnNear(p.x,p.z,p.a);if(Math.hypot(me.x-p.x,me.z-p.z)<.3)Object.assign(me,vel)}}
+  if(m!=="overview"&&mode===m){spawnNear(p.x,p.z,p.a);if(Math.hypot(me.x-p.x,me.z-p.z)<.3)Object.assign(me,vel)}
   if(hadRun)toast("This floor was just updated, so the coffee run stopped.");else if(m!=="overview")toast("This floor was just updated.");
-  if(route)routeTo(route.to,true);peopleIdx=null;recomputeLooks();findMyDesk();renderStart();if(!$("setup").hidden)renderSetup();mapRefresh();
+  peopleIdx=null;if(route){const d=freshDest(route.to);if(d)routeTo(d,true);else{const n=route.to.name;clearRoute();toast(n+" isn't on the map any more.")}}recomputeLooks();findMyDesk();renderStart();if(!$("setup").hidden)renderSetup();mapRefresh();
 }
 // fresh = the listener has delivered a snapshot confirmed by the store (not a cached copy). Setup writes wait for all three.
 const fresh={c:false,f:false,r:false};
+let dataErr=false; // a listener failed for good: Set up says so instead of waiting
 const dataReady=()=>!db||(fresh.c&&fresh.f&&fresh.r);
 function watchData(){
   if(!db){dataSettled=true;findMyDesk();return}
   const done=()=>{if(seen.c&&seen.f&&seen.r&&!dataSettled){dataSettled=true;const ch=mergeData();if(ch)refreshWorld(true);else{findMyDesk();renderStart()}hideLoading(introAtLift)}};
-  const onErr=()=>{seen.c=seen.f=seen.r=true;bootLate=false;done();if(!$("setup").hidden)renderSetup()};
+  const onErr=()=>{dataErr=true;seen.c=seen.f=seen.r=true;bootLate=false;done();if(!$("setup").hidden)renderSetup()};
   const mark=(k,s)=>{seen[k]=true;if(s&&s.metadata&&!s.metadata.fromCache){const was=dataReady();fresh[k]=true;if(!was&&dataReady()&&!$("setup").hidden)renderSetup()}};
   try{
     db.doc("campus/main").onSnapshot(d=>{dbCampus=d.exists?validCampus(d.data()):null;mark("c",d);dataSettled?scheduleMerge():done()},onErr);
@@ -774,7 +756,7 @@ let dataSettled=false,bootLate=false; // bootLate: the 4 s fallback ran before t
 let coverTok=0;
 function showLoading(){coverTok++;const fd=$("fade"),ft=$("fadeT");ft.textContent="Loading the campus…";fd.dataset.on="1"}
 const introAtLift=()=>{if(mode==="drive")introDrive()}; // the swoop onto your car, seen (it may have run behind the cover already)
-function hideLoading(then){const tok=++coverTok;Promise.race([BAKE.ready(),sleep(2500)]).then(()=>sleep(160)).then(()=>{if(tok!==coverTok||trans||$("fade").dataset.on!=="1")return;if(!mapOpen)BAKE.reveal();$("fade").dataset.on="0";if(then)then()})} // (over the map, 3D isn't seen yet: closeMap reveals) // (a floor change mid-wait lifts its own fade: nothing left to lift or swoop)
+function hideLoading(then){const tok=++coverTok;Promise.race([mapOpen?Promise.resolve():BAKE.ready(),sleep(2500)]).then(()=>sleep(160)).then(()=>{if(tok!==coverTok||trans||$("fade").dataset.on!=="1")return;if(!mapOpen)BAKE.reveal();$("fade").dataset.on="0";if(then)then()})} // (over the map, 3D isn't seen yet: no wait for its light, and closeMap reveals it) // (a floor change mid-wait lifts its own fade: nothing left to lift or swoop)
 
 /* ---------- auto floor plans for imported people (keeps the floor's rooms, re-divides team areas by headcount) ---------- */
 function autoFloor(base,roster,teams){
@@ -812,9 +794,10 @@ const FIELDS=[["name","Full name"],["first","First name"],["last","Last name"],[
 function el(tag,props,kids){const e=document.createElement(tag);if(props)for(const k in props){if(props[k]==null||props[k]===false)continue;if(k==="text")e.textContent=props[k];else if(k==="cls")e.className=props[k];else if(k.startsWith("on"))e[k]=props[k];else e.setAttribute(k,props[k])}(kids||[]).forEach(c=>c&&e.appendChild(typeof c==="string"?document.createTextNode(c):c));return e}
 // unsaved edits in the Teams and Names sections survive re-renders (snapshots, imports, other saves)
 const setupDraft={teams:{},names:{},campus:null};let setupOpener=null;
-const INERT_IDS=["stage","bar","start","side","panel","mePop","mapwrap","status","speedo","look","help","elev","touch","result","funHud","mapScr"];
+const INERT_IDS=["stage","bar","start","side","panel","mePop","mapwrap","status","speedo","look","help","elev","touch","result","funHud","mapScr","rv"];
 function setInert(on){INERT_IDS.forEach(id=>{const e=$(id);if(e){if(on)e.setAttribute("inert","");else e.removeAttribute("inert")}})}
-function openSetup(){setupOpener=document.activeElement;$("setup").hidden=false;setInert(true);renderSetup();const h=$("setupBox")&&$("setupBox").querySelector("h2");h&&h.focus()}
+// (back from the floor editor, Set up reopens: keep the button that first opened it)
+function openSetup(){setupOpener=setupOpener||document.activeElement;$("setup").hidden=false;setInert(true);renderSetup();const h=$("setupBox")&&$("setupBox").querySelector("h2");h&&h.focus()}
 function closeSetup(){$("setup").hidden=true;imp=null;setupDraft.teams={};setupDraft.names={};setupDraft.campus=null;setInert(false);if(setupOpener&&setupOpener.focus&&document.contains(setupOpener))setupOpener.focus();setupOpener=null}
 $("bSetup").onclick=$("bSetup2").onclick=openSetup;
 // close on a click that both started and ended on the backdrop (not a drag out of the dialog)
@@ -825,7 +808,7 @@ function renderSetup(){
   const host=$("setup"),ae=document.activeElement,fk=ae&&host.contains(ae)?ae.getAttribute("aria-label")||ae.textContent:null,st=host.scrollTop;
   host.innerHTML="";const box=el("section",{id:"setupBox",cls:"glass",role:"dialog","aria-modal":"true","aria-labelledby":"setupH"});host.appendChild(box);
   box.appendChild(el("div",{cls:"row",style:"justify-content:space-between"},[el("h2",{id:"setupH",tabindex:"-1",text:"Set up the campus"}),el("button",{cls:"tb",type:"button",text:"Close",onclick:closeSetup})]));
-  if(!dataReady()){box.appendChild(el("p",{cls:"note",text:"Loading the saved campus data. You can make changes as soon as it has loaded."}));return}
+  if(!dataReady()){box.appendChild(el("p",{cls:"note",text:dataErr?"The saved campus data couldn't be loaded, so changes can't be saved right now. Reload the page to try again.":"Loading the saved campus data. You can make changes as soon as it has loaded."}));return}
   renderSetupBody(box);
   host.scrollTop=st;
   if(fk){const t=[...box.querySelectorAll("button,select,input,summary")].find(x=>(x.getAttribute("aria-label")||x.textContent)===fk);if(t)t.focus()}
@@ -836,7 +819,7 @@ function renderSetupBody(box){
   // 1. people
   const s1=el("div",{cls:"sec"});box.appendChild(s1);
   s1.appendChild(el("h3",{text:"1. People and desks"}));
-  s1.appendChild(el("p",{cls:"note",text:DATA.demo?"Right now the campus shows sample people. Export your seating list from your facilities or HR system as a CSV (one row per person: name, team, building, floor, desk) and drop it here. Only name, team, title and desk are kept. Every other column is ignored.":`Showing your seating${DATA.campus.src?" from "+DATA.campus.src:""}. Drop a newer export to update it; you'll see what changed before anything is saved.`}));
+  s1.appendChild(el("p",{cls:"note",text:DATA.demo?"Right now the campus shows sample people. Export your seating list from your facilities or HR system as a CSV (one row per person: name, team, building, floor, desk) and drop it here. Only name, team, title and desk (plus the desk's X/Y position and rotation, if your file has them) are kept; building and floor say where each person sits. Every other column is ignored.":`Showing your seating${DATA.campus.src?" from "+DATA.campus.src:""}. Drop a newer export to update it; you'll see what changed before anything is saved.`}));
   const drop=el("div",{cls:"drop"});const fin=el("input",{type:"file",accept:".csv,text/csv,.txt,.tsv,.xlsx,.xls",class:"vh",id:"impFile"});
   drop.append(el("div",{text:"Drop a CSV here, or"}),el("div",{cls:"row"},[el("button",{cls:"tb",type:"button",text:"Choose file",onclick:()=>fin.click()}),el("button",{cls:"tb",type:"button",text:"Download template",onclick:()=>saveFile("seating-template.csv",IMPORT.template())}),el("button",{cls:"tb",type:"button",text:"Export current seating",onclick:exportSeating})]),fin);
   fin.onchange=()=>{if(fin.files[0])readImport(fin.files[0])};
@@ -856,7 +839,7 @@ function renderSetupBody(box){
   s2.appendChild(how);
   const grid=el("div",{cls:"fgrid"});s2.appendChild(grid);
   for(const k of floorKeys()){const m=modelFor(k),sp=DATA.floors[k]||{},st=(m&&m.stats)||{};
-    const card=el("div",{cls:"fcard"},[el("b",{text:floorName(k)}),el("span",{text:`${nf(st.occupied||0)} people · ${nf(st.desks||0)} desks`}),el("span",{text:(sp.plan?"Plan image ✓":"No plan image")+" · "+(sp.auto?"auto layout":dbFloors[k]?"drawn":"sample layout")}),st.unplaced?el("span",{text:`${st.unplaced} without a desk`,style:"color:var(--warn)"}):null,el("button",{cls:"tb",type:"button",text:"Edit floor",onclick:()=>openEditor(k)})]);
+    const card=el("div",{cls:"fcard"},[el("b",{text:floorName(k)}),el("span",{text:`${nf(st.occupied||0)} people · ${nf(st.desks||0)} desks`}),el("span",{text:(sp.plan?"Plan image ✓":"No plan image")+" · "+(sp.auto?"auto layout":dbFloors[k]&&DATA.floors[k]===dbFloors[k]?"drawn":"sample layout")}),st.unplaced?el("span",{text:`${st.unplaced} without a desk`,style:"color:var(--warn)"}):null,el("button",{cls:"tb",type:"button",text:"Edit floor",onclick:()=>openEditor(k)})]);
     grid.appendChild(card)}
   // 3. teams
   const s3=el("div",{cls:"sec"});box.appendChild(s3);
@@ -878,12 +861,12 @@ function renderSetupBody(box){
   const cn=el("input",{type:"text",cls:"fld",value:setupDraft.campus!=null?setupDraft.campus:(DATA.campus.name||""),"aria-label":"Campus name",maxlength:"60"});cn.oninput=()=>setupDraft.campus=cn.value;
   s4.appendChild(el("label",{cls:"row"},[el("span",{cls:"lbl",text:"Campus name"}),cn]));
   const bIn=DATA.campus.buildings.map(b=>{const i=el("input",{type:"text",cls:"fld",value:setupDraft.names[b.id]!=null?setupDraft.names[b.id]:b.name,"aria-label":"Name of "+b.id,maxlength:"40"});i.oninput=()=>setupDraft.names[b.id]=i.value;s4.appendChild(el("label",{cls:"row"},[el("span",{cls:"lbl",text:b.id}),i]));return[b,i]});
-  s4.appendChild(el("div",{cls:"row"},[el("button",{cls:"primary",type:"button",text:"Save names",onclick:async()=>{const bs=DATA.campus.buildings.map(b=>{const p=bIn.find(x=>x[0]===b);return Object.assign({},b,{name:(p[1].value.trim()||b.name).slice(0,40)})});try{await saveCampus({name:(cn.value.trim()||"Campus").slice(0,60),buildings:bs});setupDraft.names={};setupDraft.campus=null;toast("Names saved")}catch(_){}}})]));
+  s4.appendChild(el("div",{cls:"row"},[el("button",{cls:"primary",type:"button",text:"Save names",onclick:async()=>{const bs=DATA.campus.buildings.map(b=>{const p=bIn.find(x=>x[0].id===b.id);return Object.assign({},b,{name:((p?p[1].value:"").trim()||b.name).slice(0,40)})});try{await saveCampus({name:(cn.value.trim()||"Campus").slice(0,60),buildings:bs});setupDraft.names={};setupDraft.campus=null;toast("Names saved")}catch(_){}}})]));
   if(!DATA.demo)s4.appendChild(el("p",{cls:"note"},["Want the sample people back? ",el("button",{cls:"lnk",type:"button",text:"Show sample people",onclick:()=>confirmDlg("Show the sample people to everyone instead of your seating? Your seating stays saved, and you can switch back here.","Show sample people",async()=>{try{await saveCampus({demo:true});toast("Showing sample people")}catch(_){}})})]));
   else if(Object.keys(dbRosters).some(k=>(dbRosters[k]||[]).length))s4.appendChild(el("p",{cls:"note"},["Your saved seating is hidden right now. ",el("button",{cls:"lnk",type:"button",text:"Show my seating again",onclick:async()=>{try{await saveCampus({demo:false});toast("Showing your seating")}catch(_){}}})]));
   if(db)renderClaimsSec(box);
 }
-function confirmDlg(msg,ok,fn){const back=document.activeElement,done=()=>{d.remove();if(back&&back.focus&&document.contains(back)&&!back.closest("[hidden]"))back.focus()};const d=el("section",{cls:"dlg glass",id:"dlg",role:"alertdialog","aria-modal":"true"},[el("p",{text:msg}),el("div",{cls:"row"},[el("button",{cls:"primary",type:"button",text:ok,onclick:()=>{done();fn()}}),el("button",{cls:"tb",type:"button",text:"Cancel",onclick:done})])]);document.body.appendChild(d);d.querySelector("button").focus();d.addEventListener("keydown",e=>{if(e.key==="Escape"){e.stopPropagation();done()}})}
+function confirmDlg(msg,ok,fn){const back=document.activeElement,done=()=>{d.remove();if(back&&back.focus&&document.contains(back)&&!back.closest("[hidden]"))back.focus()};const d=el("section",{cls:"dlg glass",id:"dlg",role:"alertdialog","aria-modal":"true","aria-labelledby":"dlgMsg"},[el("p",{id:"dlgMsg",text:msg}),el("div",{cls:"row"},[el("button",{cls:"primary",type:"button",text:ok,onclick:()=>{done();fn()}}),el("button",{cls:"tb",type:"button",text:"Cancel",onclick:done})])]);document.body.appendChild(d);d.querySelector("button").focus();d.addEventListener("keydown",e=>{if(e.key==="Escape"){e.stopPropagation();done()}})}
 async function saveFile(name,text){
   if(!downloads)downloads=await capUse("downloads");
   if(downloads){try{await downloads.save({filename:name,data:text});return}catch(e){if(e&&e.code==="declined")return}}
@@ -947,8 +930,9 @@ async function applyImportNow(n,file){
   for(const k of floorKeys()){const rows=n.floors[k]||[];rosters[k]=rows.filter(r=>!r.vacant&&r.name).map(r=>({desk:r.desk||"",name:r.name,team:r.team||"",title:r.title||""}));
     const pts=rows.filter(r=>r.desk&&isFinite(r.x)&&isFinite(r.y)).map(r=>[String(r.desk).slice(0,24),+r.x,+r.y,isFinite(r.rot)?+r.rot:0]);if(pts.length)xy[k]=pts;
     rosters[k].forEach(p=>p.team&&names.add(p.team))}
-  // keep colors/seating the owner already chose for real teams; give new teams distinct palette colors (sample teams don't count)
-  const prev=DATA.demo?{}:(dbCampus&&dbCampus.teams)||{},teams={},used=new Set();
+  // keep the colors and seating already saved for the teams in the file (also while sample people are shown); give new teams
+  // distinct palette colors
+  const prev=(dbCampus&&dbCampus.teams)||{},teams={},used=new Set();
   for(const t of names)if(prev[t]){teams[t]=prev[t];used.add(prev[t].color)}
   let ci=1;for(const t of [...names].sort()){if(teams[t])continue;let c=CAMPUS.teamColor(t,ci);for(let g=0;g<40&&used.has(c);g++)c=CAMPUS.teamColor(t,++ci);ci++;used.add(c);teams[t]={color:c,arr:CAMPUS.defaultArr(t)}}
   // never overwrite a floor someone drew by hand: ask the store which floors are drawn right now
@@ -962,10 +946,12 @@ async function applyImportNow(n,file){
   const src=String(file||"").slice(0,80)+" · "+new Date().toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
   try{
     if(db){
-      await saveCampus({teams,demo:false,src,at:Date.now()},true);
+      // the campus doc (real seating on, the teams) goes last: viewers still on the sample people switch once the rest is in
+      // place, and a write that fails on the way leaves them there
       for(const k of floorKeys())await db.doc("roster/"+k).set({v:1,rows:rosters[k].map(p=>[p.desk,p.name,p.team,p.title]),src,updatedAt:Date.now()});
       for(const k in floors)await db.doc("floors/"+k).set(floors[k]);
       for(const k in xy)await db.doc("deskxy/"+k).set({rows:xy[k],updatedAt:Date.now()});
+      await saveCampus({teams,demo:false,src,at:Date.now()},true);
     }else{
       DATA.campus=Object.assign({},DATA.campus,{teams,demo:false,src});dbCampus=Object.assign({},DATA.campus);for(const k in rosters)dbRosters[k]=rosters[k];for(const k in floors)dbFloors[k]=floors[k];Object.assign(dbXY,xy);mergeData();refreshWorld();
     }
@@ -991,6 +977,7 @@ function loadPdfJs(){if(pdfjs)return pdfjs;pdfjs=new Promise((res,rej)=>{const s
 // o: {suggest: a coworker's proposal (sent, not saved) | spec: the version to start from | kicker, banner: what the editor
 //     says about it | onSaved: after a normal save (an admin applying a suggestion drops it)}
 function openEditor(key,o){
+  if(edOpen||EDITOR.isOpen())return; // a double click on Review or Suggest: a second open would close the first behind your back
   o=o||{};const spec=o.spec||DATA.floors[key];if(!spec||!DATA.floors[key])return;
   const xyRows=dbXY[key]||[],xyBy=new Map(xyRows.map(r=>[String(r[0]).toLowerCase(),r]));
   const roster=(DATA.rosters[key]||[]).map(p=>{const r=xyBy.get(String(p.desk||"").toLowerCase());return r?Object.assign({},p,{x:r[1],y:r[2],rot:r[3]}):Object.assign({},p)});
@@ -1000,7 +987,7 @@ function openEditor(key,o){
   try{
     // the floor as it would be saved: its key, building and floor, a fresh stamp, and not too big for one document
     const prep=s=>{s=Object.assign({},s,{key,b:CAMPUS.parseKey(key).b,f:CAMPUS.parseKey(key).f,updatedAt:Date.now()});delete s.auto;const size=JSON.stringify(s).length;if(size>240000)throw new Error(`This floor has too much detail to save (${Math.round(size/1024)} KB). Remove some walls or desks.`);return s};
-    EDITOR.open({key,title:floorName(key),spec,mode:o.suggest?"suggest":null,kicker:o.kicker,banner:o.banner,planUrl:spec.plan&&/^[0-9a-f]{32}$/.test(spec.plan.asset||"")?blobUrl(spec.plan.asset):null,teams:teamsMap(),roster,
+    EDITOR.open({key,title:floorName(key),floors:(bldg(CAMPUS.parseKey(key).b)||{}).floors,spec,mode:o.suggest?"suggest":null,kicker:o.kicker,banner:o.banner,planUrl:spec.plan&&/^[0-9a-f]{32}$/.test(spec.plan.asset||"")?blobUrl(spec.plan.asset):null,teams:teamsMap(),roster,
       build:s=>LAYOUT.build(s,DATA.rosters[key]||[],teamsMap()),
       upload:o.suggest?null:assets?async blob=>{blob=await shrinkPlan(blob);const t=/^image\/(png|jpeg|webp|gif)$/.test(blob.type)?blob.type:"image/png";const r=await assets.upload(blob,{type:t});return{asset:r.id,url:r.url}}
         :!db?async blob=>{blob=await shrinkPlan(blob);const id=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join(""),url=URL.createObjectURL(blob);LOCAL_BLOBS.set(id,url);return{asset:id,url}}:null,
@@ -1108,16 +1095,15 @@ function meDefault(){const d=meDesk();return PEOPLE.defaultLook(meKey(),d?d.arr:
 function openMyLook(){if(myDesk){openMe(myDesk);return}toast("Find your desk first, then choose This is me.");openFind()}
 function openMe(it,claim){
   if(!it||it.kind!=="desk")return;
-  if(document.pointerLockElement)document.exitPointerLock();
   if($("mePop").hidden)meOpener=document.activeElement;
   if(meItem&&meSaveT)saveMe();
   meItem=it;meLook=null;meShown="";meSay("");
   // show the desk so changes are visible as you make them
-  if(it.w!==WKEY)goFloor(it.w,it);else{setTarget(it);routeVisuals(true);if(mode==="overview"){ov.tx=it.x*.5;ov.tz=it.z*.5}}
+  if(it.w!==WKEY)goFloor(it.w,it);else{setTarget(it);routeVisuals();if(mode==="overview"){ov.tx=it.x*.5;ov.tz=it.z*.5}}
   $("mePop").hidden=false;
   // on a phone the start card would hide the desk you are dressing: tuck it away while this is open
   if(innerWidth<=760&&!$("start").classList.contains("tucked")){$("start").classList.add("tucked");meTucked=true}
-  if(claim&&deskClaimState(it)==="open")claimMe();else renderMe();
+  if(claim&&deskClaimState(it)==="open"&&!meSaving)claimMe();else renderMe(); // (while the last desk's look still saves, the Claim button waits here)
   meFocus();
 }
 function meFocus(){const p=$("mePop");const f=(!$("meOpts").hidden&&p.querySelector('#meKind [aria-checked="true"]'))||(!$("meClaimRow").hidden&&$("meClaim"))||$("meClose");f.focus()}
@@ -1273,17 +1259,9 @@ function resize(){
   const w=innerWidth,h=innerHeight;renderer.setPixelRatio(HD.pixelRatio());renderer.setSize(w,h,false);HD.resizeFx(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();
 }
 addEventListener("resize",resize);
+// a window dragged to a screen with another pixel density fires no resize: watch devicePixelRatio itself
+(function dprWatch(){try{matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change",()=>{resize();dprWatch()},{once:true})}catch(_){}})();
 let last=performance.now(),lblAcc=0,lookAcc=0,mapAcc=0,rosterAcc=0,movingCls=false;
-function walkBlocked(x,z){if(Math.abs(x)>PW/2-.5||Math.abs(z)>PD/2-.5)return true;const l=query(x,z,.35,4);for(let i=0;i<l.length;i++)if(circleVs(l[i],x,z,.3))return true;return false}
-function walkFrame(dt){
-  if(tour){tour.t+=dt/tour.dur;const k=easeIO(Math.min(1,tour.t)),f=tour.from,t=tour.to;walker.x=f.x+(t.x-f.x)*k;walker.z=f.z+(t.z-f.z)*k;walker.yaw=f.yaw+(t.yaw-f.yaw)*k;walker.pitch=f.pitch+(t.pitch-f.pitch)*k;if(tour.t>=1)tour=null;return}
-  let f=0,r=0;if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)r++;if(keys.KeyA)r--;
-  if(keys.ArrowLeft)walker.yaw+=1.8*dt;if(keys.ArrowRight)walker.yaw-=1.8*dt;
-  if(stick){f-=clamp(stick.y,-1,1);r+=clamp(stick.x,-1,1)}
-  if(f||r){const sp=(keys.ShiftLeft||keys.ShiftRight?6:3)*dt*(WKIND==="campus"?1.6:1),l=Math.max(1,Math.hypot(f,r)),y=walker.yaw;
-    const dx=(-Math.sin(y)*f+Math.cos(y)*r)/l*sp,dz=(-Math.cos(y)*f-Math.sin(y)*r)/l*sp;
-    const inside=walkBlocked(walker.x,walker.z);if(inside||!walkBlocked(walker.x+dx,walker.z))walker.x+=dx;if(inside||!walkBlocked(walker.x,walker.z+dz))walker.z+=dz}
-}
 function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(.05,(now-last)/1000);last=now;if(!(dt>0)||!WM)return;
@@ -1296,7 +1274,6 @@ function frame(now){
   syncCar(me,dt,false);syncCar(bot,dt,false);if(bot.vis)bot.vis.g.visible=BOTPATH.length>0;
   remoteFrame(dt,now);funFrame(dt);
   PHYS.frame(dt);
-  if(mode==="walk"&&!fly&&!trans)walkFrame(dt);
   runFrame(dt);raceFrame(dt);routeFrame(dt,now);elevFrame();doorFrame();
   chevOff+=dt*1.4;if(route||race)routeVisuals();
   camFrame(dt,now);
@@ -1341,7 +1318,7 @@ function audioFrame(){
 /* ---------- boot ---------- */
 try{DEMO=CAMPUS.demo(LAYOUT)}catch(e){console.error(e);fatal("The campus couldn't be built. Reload the page to try again.");return}
 DATA=null;mergeData(true);
-S=ST[0];cur=0;fxRestyle();styleUI(); // one look: Studio
+S=ST[0];fxRestyle();styleUI(); // one look: Studio
 HD.restyle(); // sizes the canvas for the quality level (and sets up Studio's post-processing)
 const bootKey=store.get("rc-world");
 {const ks=floorKeys();enterWorld(bootKey&&(bootKey==="campus"||ks.includes(bootKey))?bootKey:(ks[0]||"campus"))}
@@ -1354,7 +1331,7 @@ else{setMode("overview");poseFor("overview",camPos,camLook);camera.fov=fovFor("o
 const saveWorld=()=>{if(dataSettled&&!bootLate)store.set("rc-world",WKEY)};
 addEventListener("pagehide",saveWorld);
 setInterval(saveWorld,5000);
-if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{signs.forEach(sg=>{const c=textCanvas(sg.lines,{stripe:sg.stripe});sg.s.material.map.dispose();sg.s.material.map=texCS(new THREE.CanvasTexture(c));sg.s.material.map.minFilter=THREE.LinearFilter;sg.s.material.needsUpdate=true;sg.s.scale.set(sg.h*c.width/c.height,sg.h,1)});labelsClear();rebuildTags();resolveNames()});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{signs.forEach(sg=>{const c=textCanvas(sg.lines,{stripe:sg.stripe});sg.s.material.map.dispose();sg.s.material.map=texCS(new THREE.CanvasTexture(c));sg.s.material.map.minFilter=THREE.LinearMipmapLinearFilter;sg.s.material.needsUpdate=true;sg.s.scale.set(sg.h*c.width/c.height,sg.h,1)});labelsClear();rebuildTags();resolveNames()});
 requestAnimationFrame(frame);
 // the first world opened behind the loading cover: a page without the db lifts it as soon as the light is on; with the db,
 // watchData does once the page's campus has arrived. (A page that hears nothing from window.claude lifts it after 3 s.)
@@ -1364,9 +1341,9 @@ setTimeout(()=>{if(!capsIn)hideLoading(introAtLift)},3000);
   const [u,d,rm,as]=await Promise.all([capUse("user"),capUse("db"),capUse("room"),capUse("assets")]);
   user=u;db=d;room=rm;assets=as;capsIn=true;
   if(db)showLoading();else if($("fade").dataset.on==="1")hideLoading(introAtLift);
-  if(user){try{myId=await user.id()}catch(_){}try{canWrite=await user.can("data.write")}catch(_){}try{canSetup=!!(await user.canEdit())||!!(await user.isOwner())}catch(_){}}
+  if(user){try{myId=await user.id()}catch(_){}try{canSetup=!!(await user.canEdit())||!!(await user.isOwner())}catch(_){}}
   if(!db&&!window.claude)canSetup=true; // local preview: let the setup tools run in memory
   watchData();startBoard();watchLooks();watchSuggestions();recomputeLooks();renderStart();
   if(room){try{room.onPeers(ch=>syncPeers(ch.peers),()=>{room=null;for(const r of remotes.values())removeRemote(r);remotes.clear();renderRoster()});setTimeout(()=>{roomSettled=true;renderRoster()},2000)}catch(_){room=null}}
-  presDirty=true;resolveNames();renderStart();
+  resolveNames();renderStart();
 })();

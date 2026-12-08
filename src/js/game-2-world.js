@@ -37,7 +37,7 @@ function humpH(r,u,v){if(Math.abs(u)>=r.len/2||Math.abs(v)>=r.w/2)return 0;const
 function kickH(r,u,v){const L=r.len;if(Math.abs(v)>r.w/2||u<-L/2||u>L/2+KB)return 0;if(u<=L/2){const t=(u+L/2)/L;return r.h*(.35*t+.65*t*t)}return r.h*(1-(u-L/2)/KB)}
 function groundY(x,z){let y=0;for(let i=0;i<RAMPS.length;i++){const r=RAMPS[i],dx=x-r.x,dz=z-r.z;if(Math.abs(dx)>2.2||Math.abs(dz)>2.2)continue;const u=(r.ax==="x"?dx:dz)*r.dir,v=r.ax==="x"?dz:dx;const h=r.k==="hump"?humpH(r,u,v):kickH(r,u,v);if(h>y)y=h}return y}
 
-/* ---------- collision grid (masks: 1 car, 2 chair, 4 walker) ---------- */
+/* ---------- collision grid (masks: 1 car (and the player's dog and cat), 2 chair, 4 on foot (walking coworkers and their routes; chairs stop at these desk blocks too), 8 jumpable surface) ---------- */
 const CS=2;let GX=0,GZ=0,NX=1,NZ=1,cells=[[]];
 function resetGrid(w,d){GX=-w/2-2;GZ=-d/2-2;NX=Math.max(1,Math.ceil((w+4)/CS));NZ=Math.max(1,Math.ceil((d+4)/CS));cells=new Array(NX*NZ);for(let i=0;i<cells.length;i++)cells[i]=[]}
 const cellOf=(x,z)=>{const cx=Math.floor((x-GX)/CS),cz=Math.floor((z-GZ)/CS);return cx<0||cz<0||cx>=NX||cz>=NZ?-1:cz*NX+cx};
@@ -103,10 +103,9 @@ function initChairs(m){
 
 /* ---------- world build helpers ---------- */
 let deskG=null,legG=null,monG=null,scrG=null,standG=null,chairG=[],aoBlobs=null,cupsMeshes=[],deskInst=[],instDesk=[],bldgMeshes=[],planMesh=null;
-const _M=new THREE.Matrix4(),_M2=new THREE.Matrix4(),_M3=new THREE.Matrix4(),_Q=new THREE.Quaternion(),_E=new THREE.Euler(),_P=new V3(),_S=new V3(),ONE=new V3(1,1,1),ZERO_M=new THREE.Matrix4().makeScale(0,0,0),YAX=new V3(0,1,0);
+const _M=new THREE.Matrix4(),_M2=new THREE.Matrix4(),_M3=new THREE.Matrix4(),_Q=new THREE.Quaternion(),_P=new V3(),_S=new V3(),ONE=new V3(1,1,1),ZERO_M=new THREE.Matrix4().makeScale(0,0,0),YAX=new V3(0,1,0);
 const CH_LOCAL=[[0,.03,0],[0,.25,0],[0,.48,0],[0,.78,.24]].map(([x,y,z])=>new THREE.Matrix4().makeTranslation(x,y,z));
 function chairMatrices(c){if(c.hs){HD.chairMatrix(c,_M,_M2);return}_M.makeRotationY(c.a);_M.setPosition(c.x,0,c.z);for(let k=0;k<4;k++){if(k===3&&c.kind==="stool"){chairG[3].set(c.i,ZERO_M);continue}_M2.multiplyMatrices(_M,CH_LOCAL[k]);chairG[k].set(c.i,_M2)}}
-function jitterQ(){if(!S.jitter)return _Q.identity();_E.set(0,(jr()-.5)*S.jitter*2,(jr()-.5)*S.jitter*.6);return _Q.setFromEuler(_E)}
 function clearRoot(){
   if(!root)return;
   root.traverse(o=>{
@@ -114,7 +113,7 @@ function clearRoot(){
     if(o.geometry&&!o.geometry.userData.keep)o.geometry.dispose();
     if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(m===INVIS||m.userData.keep)return;if(m.map&&!SHARED.has(m.map))m.map.dispose();m.dispose()})}
   });
-  scene.remove(root);root=null;if(HULL){HULL.dispose();HULL=null}lineMats=[];glowMats=[];signs=[];sun=null;cupsMeshes=[];deskG=legG=monG=scrG=standG=null;chairG=[];aoBlobs=null;deskInst=[];instDesk=[];bldgMeshes=[];planMesh=null;figReset();PHYS.clear();
+  scene.remove(root);root=null;if(HULL){HULL.dispose();HULL=null}lineMats=[];signs=[];sun=null;cupsMeshes=[];deskG=legG=monG=scrG=standG=null;chairG=[];aoBlobs=null;deskInst=[];instDesk=[];bldgMeshes=[];planMesh=null;figReset();PHYS.clear();
 }
 function buildRamp(r){
   const grp=new THREE.Group();grp.position.set(r.x,0,r.z);grp.rotation.y=(r.ax==="z"?-Math.PI/2:0)+(r.dir<0?Math.PI:0);root.add(grp);
@@ -159,7 +158,7 @@ function padDecal(x,z,r,label){
   if(label)addSign([label],x,2.45,z,.3,S.acc);
 }
 // generic instanced furniture: each item type is a list of unit-shape parts placed in the item's local frame
-const UNIT={b:()=>ibx(1,1,1),c:()=>cyl(.5,.5,1,16),s:()=>S.lowpoly||S.mat==="basic"?new THREE.IcosahedronGeometry(.5,0):new THREE.SphereGeometry(.5,S.mat==="pbr"?20:14,S.mat==="pbr"?14:10),cx:()=>{const g=cyl(.5,.5,1,14);g.rotateZ(Math.PI/2);return g}};
+const UNIT={b:()=>ibx(1,1,1),c:()=>cyl(.5,.5,1,16),s:()=>S.mat==="basic"?new THREE.IcosahedronGeometry(.5,0):new THREE.SphereGeometry(.5,S.mat==="pbr"?20:14,S.mat==="pbr"?14:10),cx:()=>{const g=cyl(.5,.5,1,14);g.rotateZ(Math.PI/2);return g}};
 const IDEF={panel:[4.74,.03,.42],table:[1.2,1.2,.74],rtable:[1.8,.9,.74],bench:[3,.9,.9],shelf:[3,.3,.5],rack:[.6,1,2],scope:[.4,.35,.22],chamber:[1,1,1.8],probe:[1.2,1,1.4],cabinet:[1.2,.5,1],locker:[1,.5,1.8],plant:[.5,.5,1.2],counter:[3,.7,1],coffee:[.45,.4,.55],fridge:[.8,.75,1.8],screen:[1.6,.05,.9],sofa:[2,.9,.8],reception:[3,1,1.1],printer:[.9,.7,1.1],whiteboard:[2,.04,1.2],elevdoor:[1.6,.1,2.2],booth:[1.4,1.4,2.3],
   tree:[4,4,4.5],lamp:[.4,.4,5],car:[1.8,4.4,1.45],bench_o:[1.8,.5,.8],bollard:[.2,.2,.9],planter:[2,1,.6],bikerack:[3,.6,.8],flag:[1.5,.1,8],sign:[4,.6,1.2]};
 const IPARTS={
@@ -299,7 +298,6 @@ function buildFloorWorld(m){
   drawn.forEach((di,k)=>{
     const d=desks[di],w=d.w>0?d.w:1.56,dd=d.dd>0?d.dd:.78;
     _Q.setFromAxisAngle(YAX,d.a||0);_M.compose(_P.set(d.x,.75,d.z),_Q,_S.set(w,1,dd));
-    if(S.jitter){_M2.makeRotationFromQuaternion(jitterQ());_M.multiply(_M2)}
     deskG.set(k,_M);deskG.paint(k,deskColor(di));
     let q=0;for(const lx of[-1,1])for(const lz of[-1,1]){_M.makeRotationY(d.a||0);_M.setPosition(d.x,.365,d.z);_M2.makeTranslation(lx*(w/2-.04),0,lz*(dd/2-.04));_M3.multiplyMatrices(_M,_M2);legG.set(k*4+q++,_M3)}
   });
@@ -371,7 +369,7 @@ const LOCAL_BLOBS=new Map(),planTex=new Map();
 function blobUrl(id){return LOCAL_BLOBS.get(id)||"/_blob/"+id}
 function buildWorld(){
   HDCS=THREE.ColorManagement.enabled=!!S.hd;renderer.outputColorSpace=S.hd?THREE.SRGBColorSpace:THREE.LinearSRGBColorSpace;
-  jseed=11;root=new THREE.Group();scene.add(root);HD.enter();
+  root=new THREE.Group();scene.add(root);HD.enter();
   HULL=S.outline?new THREE.MeshBasicMaterial({color:S.outline,side:THREE.BackSide}):null;
   scene.background=S.depthOnly?null:new THREE.Color(S.bg);
   const big=WKIND==="campus";
@@ -379,6 +377,8 @@ function buildWorld(){
   renderer.shadowMap.enabled=!!S.shadows;
   lights();
   if(!WM)return;
+  // only this floor's plan is drawn: give back the GPU copies of the others (planTex keeps their images, so a later visit re-uploads without a download)
+  {const sp=WKIND==="floor"&&planOn&&DATA.floors[WKEY],pa=sp&&sp.plan&&sp.plan.asset;for(const [id,t] of planTex)if(id!==pa)t.dispose()}
   if(WKIND==="campus")buildCampusWorld(WM);else buildFloorWorld(WM);
   if(S.hd)BAKE.world(WKEY,WM,WKIND); // baked light when this world has a matching bake (game-2e-bake.js); before the props, which are not in the bake
   PHYS.build(); // loose props (and their physics world once the engine has loaded)

@@ -7,9 +7,9 @@ add-ons) from jsDelivr through an import map; only the game/renderer uses `THREE
 (`SOUND_DATA`, the recordings in `src/assets/sounds`, from `src/tools/pack_sounds.py`). Studio is the HD style
 (`js/game-2c-hd.js`: color-managed, image-based light) and the only look players get, always at the Low quality level (no
 post-processing; Auto may drop a slow device to Lowest and back, never higher). The other styles in `ST` and the High and Balanced
-levels stay in the code unused.
-Today it is a single-floor RC-car game ("Floor 4 Walkthrough"). v4 turns it into a **San Jose campus: 2 buildings x 4 floors**
-with real coworkers loaded from facilities data, per-team desk arrangements, floor-plan import, routes and races.
+levels stay in the code, unused by players (bench.mjs measures High).
+It is a **San Jose campus: 2 buildings x 4 floors** with coworkers loaded from facilities data, per-team desk arrangements,
+floor-plan import, routes and races. The player is always in a car, a dog or a cat: `mode` is "overview" or "drive" (there is no walking mode).
 
 Files (all under `src/`):
 
@@ -66,21 +66,23 @@ Files (all under `src/`):
   `room.id`), `phone` (1-2 person booth), `kitchen` (counter, coffee machine, fridge, tables; coffee-run pickup), `lab` (room shell only:
   contents come from zones inside it), `restroom`, `stairs`, `elevator` (shaft with doors on its `door` side), `lobby` (reception desk,
   sofas; floor 1), `server` (racks), `storage`, `mail` (counter+printer), `wellness`, `open` (label only, no walls).
-  `door:null` => the room is a solid block (not enterable). Doorway = 1.0 m gap centered on that side (2.0 m for `lobby`, none for `elevator`:
-  elevator doors are closed panels; the car rides by stopping on the elevator **pad** in front of them).
+  `door:null` => the room is a solid block (not enterable), except an `office` (its doorway faces the plate centre) and a `kitchen` (an
+  open area with no walls). A `lobby` never has walls. Doorway = 1.0 m gap centered on that side (none for `elevator`: elevator doors
+  are closed panels; the car rides by stopping on the elevator **pad** in front of them).
 * `ARR` (desk arrangement): `"bench"` open bench pods, `"cubes"` cubicles, `"offices"` private offices, `"lab"` lab benches,
   `"hot"` hot desks / shared tables. `null` => use the team's default (teams map below), else `"bench"`.
 * Elevators: every floor of a building has its elevator rooms at the same x,z (same `id` across floors) so a ride keeps you in place.
 
 ## 2. Teams map (stored in db doc `campus/main`.teams)
 `{ "<team name>": { color: "#RRGGBB", arr: ARR } }`. Team names come from the people data verbatim (trimmed).
-`CAMPUS.defaultArr(name)` guesses: /lab|validation|characteri|reliab|failure|test floor|bring.?up|silicon val/i→lab,
-/financ|legal|exec|ceo|cfo|counsel/i→offices, /hr|people|account|payroll|procure|supply|operation|quality|facilit/i→cubes,
+`CAMPUS.defaultArr(name)` guesses: /\blab(?:s?\b|orator)|validation|characteri|reliab|failure|test floor|bring.?up|silicon val/i→lab,
+/financ|legal|exec|ceo|cfo|counsel/i→offices, /\bhr|people|account|payroll|procure|supply|operation|quality|facilit/i→cubes,
 /sales|market|customer|field|support|business dev/i→hot, else bench.
 
 ## 3. Roster (people)  (db doc `roster/<key>` = `{ v:1, rows: [[desk, name, team, title], ...], src, updatedAt }`)
 In code: `[{ desk: "3-114", name: "Priya Shah", team: "Verification", title: "Staff engineer" }]`. desk may be "" (unknown).
-Only these four fields are ever stored. (Import ignores every other column: no ids, emails, managers, HR fields.)
+Only these four fields are ever stored. (Import ignores every other column: no ids, emails, managers, HR fields.) Desk positions
+from the file go to db doc `deskxy/<key>` = `{ rows: [[desk, x, y, rot], ...], updatedAt }` (for "Place desks from your facilities file").
 
 ## 4. FloorModel  = `LAYOUT.build(spec, roster, teams)`   (pure, deterministic, < 20 ms for 400 people)
 ```js
@@ -105,7 +107,7 @@ Only these four fields are ever stored. (Import ignores every other column: no i
   coffee: [deskIndex x5],                                                  // coffee-run recipients: occupied desks spread far apart (deterministic). [] if < 5 occupied
   ramps:  [{ k, x, z, ax, dir, len, w, h }],                               // same shape as the game's RAMPS today; placed only in open aisle space
   signs:  [{ lines: [title, sub?], x, y, z, h, stripe: "#hex"|null }],    // team area signs (y≈3.4), room signs (y≈2.9)
-  dests:  [{ id: "desk:3-114"|"room:r1"|"elev:e1"|"kitchen"|"exit", kind: "desk"|"room"|"amenity", name, sub, x, z, a }], // routable; x,z = a FREE standing point in front (aisle side), a = facing toward the thing
+  dests:  [{ id: "desk:3-114"|"room:r1"|"elev:e1"|"kitchen"|"exit", kind: "desk"|"room"|"amenity", name, sub, x, z, a }], // routable; sub "" for a room named like its type; x,z = a FREE standing point in front (aisle side), a = facing toward the thing
   teams:  [{ team, color, count }],
   stats:  { desks, occupied, open, unplaced }
 }
@@ -124,10 +126,13 @@ station, `cabinet`, `plant`, `counter`, `coffee` machine (y = counter top), `fri
 ## 5. Campus  (`CAMPUS`)
 ```js
 CAMPUS.demo() -> { campus: CampusDoc, floors: { key: LayoutSpec }, rosters: { key: Roster } }   // 8 believable semiconductor floors, fake names
-CAMPUS.exterior(campusDoc) -> CampusModel
+CAMPUS.exterior(campusDoc, floorSpecs?) -> CampusModel   // floorSpecs["<b>-1"].door places each front door; without it: middle of the south wall
 CAMPUS.key(b, f) -> "B1-3";  CAMPUS.parseKey("B1-3") -> { b: "B1", f: 3 } | null
 CAMPUS.defaultArr(team) -> ARR;  CAMPUS.teamColor(team, i) -> "#hex" (stable, distinct, readable on light and dark)
-CAMPUS.sampleSeat(spec, roster) -> Roster   // sample mode only: seat the sample people at a hand-drawn floor's own assigned desks (not hot desks), team by team, ~1 in 8 left open
+   // campus.js, layout.js and editor.js each keep a copy of the team color list, and campus.js and editor.js a copy of the arrangement guesses: keep them in step
+CAMPUS.sampleSeat(spec, roster, teams?) -> Roster   // sample mode only: seat the sample people at a hand-drawn floor's own assigned desks
+   // (not hot desks: a desk's own arr, else, for a desk with none, its team's default in teams, exact name then any case, as LAYOUT
+   // decides it), team by team, ~1 in 8 left open
 CAMPUS.ARR_NAMES = { bench: "Open benches", cubes: "Cubicles", offices: "Private offices", lab: "Lab benches", hot: "Hot desks" }
 CAMPUS.ROOM_TYPES = [...]   // with display names
 ```
@@ -143,7 +148,7 @@ CampusModel (outdoor world, same frame rules, origin = campus center):
 ```js
 { key: "campus", w, d,
   buildings: [{ id, name, short, x, z, w, d, floors, h, door: { x, z, a, r: 1.2 } }],  // door pad OUTSIDE the floor-1 doorway; a faces away from the building
-  areas: [{ kind: "road"|"parking"|"grass"|"plaza"|"walk", x, z, w, d }],
+  areas: [{ kind: "road"|"parking"|"plaza"|"walk", x, z, w, d }],       // "walk": footpaths
   lines: [{ x1, z1, x2, z2, c }],                    // parking stripes / road markings
   items: [{ t: "tree"|"lamp"|"car"|"bench"|"bollard"|"planter"|"bikerack"|"flag"|"sign", x, z, a, w?, d?, h?, c?, text? }],
   blocks, posts, ramps, signs, spawn: { x, z, a },
@@ -160,7 +165,8 @@ NAV.plan(world, from, to) -> Route | null
    world = { campus: CampusModel, floors: { key: FloorModel }, grid(key) -> Grid (memoized by caller or NAV) }
    from/to = { w: "B1-3"|"campus", x, z }
    Route = { legs: [{ w, pts, len, end: { kind: "dest"|"elev"|"exit"|"enter", to?: key, elev?: id, label } }], len }
-   same world: 1 leg. Floor->floor same building: walk to the elevator whose total route is shortest, ride, continue from the SAME elevator id's pad.
+   same world: 1 leg. Floor->floor same building: go to the elevator whose total route is shortest, ride, continue from the same elevator
+   id's pad; when the two floors share no elevator id, continue from the target floor's first elevator (as a ride does).
    Other building: (elevator to floor 1) -> exit pad -> campus from door A to door B -> floor 1 from its exit pad -> (elevator) -> dest.
    label examples: "Take the elevator to Floor 3", "Head outside", "Go into Building 2", "Arrive at Silicon".
 NAV.track(leg, x, z, hint) -> { i, along, remain, off, ahead: [x,z] }   // projection on the polyline; hint = previous i (search near it)
@@ -193,7 +199,9 @@ image, no zone subtitles), a Where-to combobox (the game's `whereSearch`), From 
 building's entrance, standing where `goInside` puts you), the route on the plan (the leg of the floor on screen) with numbered steps,
 floor tabs per leg, and the steps listed by floor. It reads `modelFor(key)` / `extModel()` and never builds a 3D world; while it is
 open `frame()` only sends presence. `routeTo(dest, quiet, from)` takes the From as the route's start (kept as `route.from`, and reused
-by overview replans), and stores `route.guide`. Drive it puts the car at the start of leg 0, facing `from.a` (else along the route).
+by overview replans), and stores `route.guide`. When the page's data changes while the map is open (`mapRefresh`), the destination is
+looked up again (`freshDest`: the same id, a desk also by its person's name); one that is gone clears the route.
+Drive it puts the car at the start of leg 0, facing `from.a` (else along the route).
 See it in 3D opens the route view (`rvOpen`, `#rv`, `body[data-rview]`): the overview with the steps beside it (the start card and the
 side panel step aside; `stepsInto` builds the list for both the map and the view). `rv = {li, n}`: n 0 frames the whole leg north-up
 (`ovFrameRoute`); a step (`rvStep`) centers the overview on `step.at`, turned to look along the way you go there (`head`, minus `deg` for
@@ -204,31 +212,49 @@ leg before / after worth showing (`rvLegBy` skips ones under .5 m): clicking one
 that leg (`rvTag`, from `route.li`, the leg whose ribbon carries the label: when stepping, the next leg's first step or the
 previous leg's last step; else the whole leg). In the overview the right button, Shift-drag or two fingers
 move the point it turns around (`ovPan`). Leaving the overview (Drive it), another world picked by hand (O, Campus, a building, See floor:
-`goCampus` / `goFloor`), clearing the route or a replan that finds no way closes the view (a step's close-up zoom is undone); Esc and x
-close it too, keeping the route. A new route under the view (`rv.r !== route`: planned on the map or in Find, or replanned after a
-data change) starts again on its first leg (the same destination keeps the step). On a phone the card is a bottom sheet and the view moves up (`vShiftY`, a view offset).
+`goCampus` / `goFloor`), clearing the route or a replan that finds no way closes the view (a step's close-up zoom is undone); Esc and
+the × button close it too, keeping the route (the X key clears it). A new route under the view (`rv.r !== route`: planned on the map or
+in Find, or replanned after a data change) starts again on its first leg (the same destination keeps the step). On a phone held upright
+the card is a bottom sheet and the view moves up (`vShiftY`, a view offset); on a landscape phone (520 px high or less) it is a side
+column, as on the map, and the view moves right of it as on a desktop.
+3rd-person camera collision (`camGuard`, game-3-play.js): obstacles per world model (`camOccList`, cached by `WM`): on a floor the
+walls (`WM.walls`, with their heights), solid rooms as blocks, items 1.5 m+ standing on the floor and raised panels (screens; not
+shelves, open frames); outside the buildings (kind "b"), each front-door canopy, tree crowns (round: the line test uses the solid
+core .33 h from .41 h up, the camera's own spot the loose lobes to .4 h, both measured on the Studio oak) and trunks, and lamp /
+flag poles (kind "p": only the camera's spot keeps .25 m off them). Where the line from the avatar (y+.3) to the camera goes into
+an obstacle below its top (a raised one: between its underside less .15 and its top), the camera moves in along the line to .22 m
+before it; its own spot keeps .08 m (near plane) from everything; then it rises straight up over that clear spot to .55 of its
+height (the trailing camera: to the pose's height, no higher), at least .5 above the target, never into a crown or canopy. Your
+target inside a building's door recess: the camera goes up over you; up in a crown: it stays under it. It runs on the pose
+(drivePose, which also aims less far ahead when pulled in), on the trailing camera each frame, and on a swoop into driving once it
+is down at driving height. Drive it while already driving cuts straight to the start (no glide across the floor).
 Cameras: `camMode` "third" (behind and above) or "top" (north-up), V toggles, kept in localStorage `rc-cam`; both read the keys
-the same way (forward = the way you face). Walking (first person) is no longer offered (no C key or Walk button); its code paths are
-unreachable. Keys: G opens it from 3D and goes back; on the map / search, [ ] the
-route's floors, + − 0 zoom, X clear, Esc closes a list or the place card (and the map, when it was opened from 3D). It opens at boot
-unless `location.hash` has `3d` (the bake tools use `rc.html#3d`) or localStorage `rc-start` is `"3d"` ("Open in 3D next time").
+the same way (forward = the way you face). Walking was removed: there is no walk mode and no first-person camera.
+Directions map keys: G opens the map from 3D and goes back; on the map / search, [ ] the route's floors, + − 0 zoom, X clear, Esc
+closes a list or the place card (and the map, when it was opened from 3D). The map opens at boot unless `location.hash` has `3d` (the
+bake tools use `rc.html#3d`) or localStorage `rc-start` is `"3d"` ("Open in 3D next time").
 
 ## 7. IMPORT  (`IMPORT`)
 ```js
-IMPORT.parseCSV(text) -> { header: [...], rows: [[...]], delimiter }     // BOM, quotes, "" escapes, CRLF, , ; or \t
+IMPORT.parseCSV(text) -> { header: [...], rows: [[...]], delimiter, headerLine, lines: [file line of each row] }
+  // BOM, quotes, "" escapes, CRLF; detects , ; \t or |, an Excel "sep=" first line, and UTF-16 / Windows-1252 text (given bytes)
 IMPORT.mapColumns(header) -> { map: { building, floor, desk, name, first, last, team, title, x, y, rot }, ignored: [colNames] }  // indices or -1
-IMPORT.normalize(parsed, map, campusDoc, buildingAlias?) -> { floors: { key: [{ desk, name, team, title, x?, y?, rot? }] }, problems: [{ row, msg }], buildings: { rawValue: buildingId|null } }
+IMPORT.normalize(parsed, map, campusDoc, buildingAlias?) -> { floors: { key: [{ desk, name, team, title, x?, y?, rot? }] }, problems: [{ row, msg }], buildings: { rawValue: buildingId|null },
+                                                           stats: { rows, people, vacant, skipped, blank } }
   // rot in degrees (a column labelled in radians is converted); an email address next to a name is dropped, the name kept
-IMPORT.diff(oldRosters, newRosters) -> { added: [...], removed: [...], moved: [{ name, from, to }], same: n }   // keyed by name (case/space-insensitive)
-IMPORT.parseDXF(text) -> { units, scale, layers: { name: count }, segments: [{ layer, x1, y1, x2, y2 }], texts: [{ layer, x, y, text, h }], inserts: [{ layer, block, x, y, rot }], bounds }
+IMPORT.diff(oldRosters, newRosters) -> { added: [...], removed: [...], moved: [{ name, from, to }], changed: [{ name, field, from, to }], same: n }
+  // keyed by name (case/space-insensitive); changed = a new team or title
+IMPORT.parseDXF(text) -> { units, scale, layers: { name: count }, segments: [{ layer, x1, y1, x2, y2 }], texts: [{ layer, x, y, text, h }], inserts: [{ layer, block, x, y, rot }], bounds,
+                           ignored: { TYPE: n }, note, error? }   // error only when the file can't be read (empty, binary DXF, DWG)
 IMPORT.similarity(p1, p2, q1, q2) -> { s, r, tx, ty, apply([x,y]) -> [x,y] }   // maps p1->q1, p2->q2 (scale+rotation+translation)
 IMPORT.template() -> CSV string;  IMPORT.toCSV(rows) -> CSV string;  IMPORT.renderPDF(file, pdfjsLib) -> Promise<Blob(image/png)>
 ```
 
-## 8. EDITOR  (`EDITOR`)  — owner/editor-only floor editor overlay
+## 8. EDITOR  (`EDITOR`)  — floor editor overlay (admins edit; coworkers suggest)
 ```js
 EDITOR.open({
   key, title,                 // "Building 1 · Floor 3"
+  floors,                     // floors in this building (1 = no elevator warning); unknown => assume more than one
   spec,                       // LayoutSpec (editor deep-clones it)
   planUrl,                    // display URL for spec.plan.asset, or null
   teams, roster,              // teams map; this floor's people (rows may carry x,y from facilities data)
@@ -254,8 +280,9 @@ Without the db they stay in the tab.
 
 ## 8b. FUN  (`FUN`)  — coins and power-up boxes in every world (pure); the game side is `js/game-3b-fun.js`, art `js/game-3a-fun-art.js`
 Where they sit is the same for everyone (seeded by the world key); what a player has picked up is that player's own and is never
-sent: a coin comes back after 75 s, a box after 15 s, and leaving a world keeps what you took there. Coins collect by driving or walking
-through them (in the air: within .5 m of your body's middle; on foot, at any height); boxes by driving through. The total lives in
+sent: a coin comes back after 75 s, a box after 15 s, and leaving a world keeps what you took there. Coins collect by driving through
+them (within .5 m of your body's middle in height); boxes by driving through them (unless you are more than 1.3 m above the floor they sit on). Those times and a power-up's run on the game clock (`funNow`, the
+game's own `T`), which stands still while the map, the editor or a hidden tab pauses the game. The total lives in
 `localStorage['rc-coins']`. A box starts a power-up at once (`me.pu` = its entry; carStep reads `jumpH`/`grav`; `turbo` keeps
 `turboT` up), never the one already running. Races and coffee runs go on shared boards, so a power-up ends when one
 starts and the boxes are put away until it is over (coins stay).
@@ -293,7 +320,8 @@ PEOPLE.walkAt(trip, times, T) -> { ph: 'wait'|'up'|'out'|'stay'|'back'|'down'|'d
 The game (`game-2b-people.js`) walks a NAV path (on the floor's grid plus every chair's home spot as a walker-only post, r .2; where those
 posts make NAV move the start, the plain grid; a start NAV had to move there too means no walk) from the chair's home spot to one of the 6 rooms/amenities nearest the desk (nearer
 ones more often) or, with `mate`, a teammate's desk within 18 m, never standing within .5 m of another chair's home. A walker is a standing creature (`walkerGeo`: the seated parts
-moved down `WALK_DY`, legs and arms tagged for the walk shader) in a per-kind group of `WALK_POOL` slots; the seated figure is hidden
+moved down `WALK_DY`, legs and arms tagged for the walk shader) in a per-kind group of `WALK_POOL` slots plus one per 6 of that kind
+(never more than the kind's count); the seated figure is hidden
 while it is away. Locally only: walkers step aside for cars within 1.5 m (never into a wall), hop when bumped or woofed at, and ease
 the player's car back out of them; while up they are kinematic bodies in `PHYS` (`PHYS.track`). Walker meshes carry `userData.dyn`.
 
@@ -323,7 +351,7 @@ PHYS.frame(dt)          // called once per frame() after remoteFrame: fixed 60 H
 PHYS.burst(x, y, z, kind = "card" | "paper" | "confetti") -> 6 | 0   // six pieces fly up, tumble and are gone after 3 s; 0 (and nothing
                                                                      // happens) while the engine isn't running. At most 48 pieces live.
 PHYS.blast(x, z, r, v = 3) -> n      // push every prop within r meters outward at up to v m/s; 0 without the engine
-PHYS.track(car) / PHYS.untrack(car)  // extra car-like objects { x, y, z, h, kind } that should shove props (bots of a new mode)
+PHYS.track(car) / PHYS.untrack(car)  // extra car-like objects { x, y, z, h, kind } that should shove props (the coworkers who get up and walk)
 PHYS.ready, PHYS.state ("idle" | "wait" | "loading" | "ready" | "failed"), PHYS.error, PHYS.props, PHYS.stats, PHYS.idle
 ```
 * The engine is `@dimforge/rapier3d-compat` at an exact version (`PHYS.VER`), fetched with a dynamic `import()` from jsDelivr 350 ms after
@@ -335,8 +363,7 @@ PHYS.ready, PHYS.state ("idle" | "wait" | "loading" | "ready" | "failed"), PHYS.
   triangle mesh from `groundY`, props as dynamic bodies, chairs and every car (me, the Mailbot, coworkers on this floor,
   `PHYS.track`ed ones) as kinematic bodies that follow the game's own positions. **Props never push back**: `carStep`, the chairs'
   physics and the collider grid are untouched, so races and routes behave the same with or without the engine.
-* Props are local to each browser: coworkers do not see your knocked-over boxes. A style change keeps them where they lie;
-  entering the floor again (or any other) puts them back.
+* Props are local to each browser: coworkers do not see your knocked-over boxes. Entering the floor again (or any other) puts them back.
 * Cost: nothing is stepped while every prop rests and no car or rolling chair is within 1.8 m of one. Only bodies that moved
   get their instance matrix rewritten.
 
@@ -348,14 +375,14 @@ PHYS.ready, PHYS.state ("idle" | "wait" | "loading" | "ready" | "failed"), PHYS.
   `fetch` is refused) and, once a world is lit, the others' bytes in the background. A failed download leaves the world
   realtime until its next visit; an image that can't be decoded keeps it realtime. `BAKE.ready()` resolves once this world's
   bake is applied (or won't be): `goWorld` waits for it behind the fade, up to 0.9 s, the page's loading cover (on from the
-  first paint) up to 2.5 s, and a switch to Studio whose images aren't in memory yet is covered the same way (0.9 s). `BAKE.reveal()` is called as a cover lifts: a bake that arrives after that is kept for the world's next
+  first paint) up to 2.5 s, unless the map is the first screen: then closing the map to 3D waits instead, up to 0.9 s. `BAKE.reveal()` is called as a cover lifts: a bake that arrives after that is kept for the world's next
   visit instead of switching the light (and every shader) in front of the player. `build.py --inline-bakes` puts the images
   in the page as data URLs (the bake tools build that way).
   Anything that moves must not enter that hash: mark its meshes `userData.dyn = true`
   (the physics props and debris, the coins and the power-up boxes do; the figures and chairs are skipped by the capture itself). Full details and re-baking: `src/tools/bake/README.md`.
 * On a baked world the sun, fill light and shadow map are off and GTAO is skipped; a hemisphere light measured from the
   bake lights cars, creatures, chairs and the physics props.
-* Elsewhere (realtime Studio and the other styles) `HD.render` draws the sun's shadow map at most once a frame and only when a
+* Elsewhere (realtime Studio) `HD.render` draws the sun's shadow map at most once a frame and only when a
   caster inside the sun's shadow box changed its world matrix, instance matrices or visibility, entered or left the box, or the
   sun's view changed (`shadowSig`); a still scene keeps the last map (and a restored WebGL context redraws it). Code that renders
   outside `HD.render` and needs fresh shadows sets `renderer.shadowMap.needsUpdate = true`. Studio's Low and Lowest use a
@@ -370,6 +397,6 @@ PHYS.ready, PHYS.state ("idle" | "wait" | "loading" | "ready" | "failed"), PHYS.
   Blender tracks with instanced groups; `FX.frame(dt)` from `HD.render`, `FX.clear()` on a new world.
 
 ## UI tokens (for EDITOR, which draws its own DOM)
-CSS variables on :root that follow the current theme: `--ground --ink --muted --glass --glass2 --line --accent --on-accent --chip --btn`,
+CSS variables on :root (the page's theme is always light): `--ground --ink --muted --glass --glass2 --line --accent --on-accent --chip --btn`,
 fonts `--display` (Archivo) and `--mono` (IBM Plex Mono). Buttons in the page use classes `.tb` (tool button) and `.primary`.
 Minimum hit target 32 px, visible focus ring `outline:2px solid var(--accent)`, everything keyboard reachable, works at 375 px wide.

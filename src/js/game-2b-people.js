@@ -8,7 +8,7 @@ const FIG_SH=[[-.165,.955,.035],[.165,.955,.035]];    // shoulders, in the chair
 const FIG_HEAD=new V3(0,1.152,.035);
 let figG=null,FIG=[],FIGP=[],figByChair=new Map(),figPick=new Map(),figWM=null;   // figWM: the floor model the figures were built from
 const figTurned=new Set();
-const _FB=new THREE.Matrix4(),_FA=new THREE.Matrix4(),_FM=new THREE.Matrix4(),_FH=new THREE.Matrix4(),_FQ=new THREE.Quaternion(),_FV=new V3(),_FV2=new V3(),_FS=new V3(),_FD=new V3(),FIG_DOWN=new V3(0,-1,0);
+const _FB=new THREE.Matrix4(),_FA=new THREE.Matrix4(),_FM=new THREE.Matrix4(),_FH=new THREE.Matrix4(),_FQ=new THREE.Quaternion(),_FS=new V3(),_FD=new V3(),FIG_DOWN=new V3(0,-1,0);
 
 // one BufferGeometry from several (position + normal only; each part already moved into place)
 function mergeGeos(list){
@@ -382,7 +382,7 @@ vec3 idleP( vec3 p ) {
 	d = q - q0; return p + vec3( bc * d.x + bs * d.z, d.y + up, bc * d.z - bs * d.x );
 #else
 	#ifdef USE_INSTANCING
-	mat3 im = mat3( instanceMatrix ); q += ( vec3( 0.0, up, 0.0 ) * im ) / vec3( dot( im[ 0 ], im[ 0 ] ), dot( im[ 1 ], im[ 1 ] ), dot( im[ 2 ], im[ 2 ] ) ); // straight up, whatever the instance's turn and scale
+	mat3 im = mat3( instanceMatrix ); q += ( vec3( 0.0, up, 0.0 ) * im ) / max( vec3( 1e-8 ), vec3( dot( im[ 0 ], im[ 0 ] ), dot( im[ 1 ], im[ 1 ] ), dot( im[ 2 ], im[ 2 ] ) ) ); // straight up, whatever the instance's turn and scale (a hidden, zero-scale one: no 0/0)
 	#else
 	q.y += up;
 	#endif
@@ -581,14 +581,14 @@ function figDeskOf(h){if(!figG||!h)return -1;const L=figPick.get(h.object),f=L&&
 // (three caches an instanced mesh's bounding sphere once and rejects rays outside it: walkers move and seated creatures hide,
 // so the spheres are recomputed from the current matrices for each pick)
 function figMeshes(){if(!figG)return[];const out=[...figPick.keys()];for(const m of out)m.boundingSphere=null;return out}
-// heads turn toward you when you drive or walk past (within about 3 m), then drift back to their screens
+// heads turn toward you when you drive past (within about 3 m), then drift back to their screens
 function figFrame(dt){
   IDLE_U.value=(IDLE_U.value+dt)%3600; // the idle shader's clock: the only per-frame cost of the idle motion
   WALK_U.value=(WALK_U.value+dt)%3600;
   if(!FIG.length||WKIND!=="floor")return;
   walkStep(dt);
   let tx=null,tz=null;
-  if(mode==="drive"&&!fly){tx=me.x;tz=me.z}else if(mode==="walk"&&!fly){tx=walker.x;tz=walker.z}
+  if(mode==="drive"&&!fly){tx=me.x;tz=me.z}
   const want=new Set();
   if(tx!=null&&!REDUCED)for(const c of chairsNear(tx,tz,3.2)){const f=figByChair.get(c);if(!f||f.away)continue;const dx=tx-c.x,dz=tz-c.z,dist=Math.hypot(dx,dz);if(dist>3.2||dist<.08)continue;f.tyaw=clamp(angDiff(c.a,Math.atan2(-dx,-dz)),-1.15,1.15);want.add(f)}
   for(const f of figTurned)if(!want.has(f))f.tyaw=0;
@@ -690,11 +690,11 @@ function walkEnd(f){
     if(sc&&sc.mesh){sc.set(g.base+f.slot,WALK_HIDE);if(sc.wa){sc.wa.array[2*(g.base+f.slot)+1]=0;sc.wa.needsUpdate=true}}}
   if(f.kin)PHYS.untrack(f.kin);f.kin=null;f.slot=-1;f.away=false;walkers.delete(f);figPose(f);
 }
-// the cars (and the walking player) a walker makes room for
+// the cars a walker makes room for
 function walkCars(){
   const out=[];
-  if(!fly&&mode==="drive")out.push(me);else if(!fly&&mode==="walk")out.push(walker);
-  for(const r of remotes.values())if(r.has&&r.w===WKEY&&r.m!=="o"&&r.car)out.push(r.car);
+  if(!fly&&mode==="drive")out.push(me);
+  for(const r of remotes.values())if(r.has&&r.w===WKEY&&r.m==="d"&&r.car)out.push(r.car);
   if(BOTPATH.length>1)out.push(bot);
   return out;
 }
@@ -707,9 +707,11 @@ function walkShadowSig(fr){
   for(const f of walkers){if(!f.kin)continue;_WS.center.set(f.kin.x,.6,f.kin.z);_WS.radius=1.2;if(!fr.intersectsSphere(_WS))continue;n++;h+=(f.kin.x*1.7+f.kin.z*2.3+f.wh*.9+f.hopT*3.1+f.wg*1.3)*(1+n*1e-3)}
   return h+n*977;
 }
-// how much of a step aside is clear for both a car (spotFree) and someone on foot (walkBlocked: desks and tables too)
+// a spot someone on foot can't stand on: the floor's edge, or within .3 m of a wall, post, desk or table (also keeps coins off desks)
+function footBlocked(x,z){if(Math.abs(x)>PW/2-.5||Math.abs(z)>PD/2-.5)return true;const l=query(x,z,.35,4);for(let i=0;i<l.length;i++)if(circleVs(l[i],x,z,.3))return true;return false}
+// how much of a step aside is clear for both a car (spotFree) and someone on foot (footBlocked: desks and tables too)
 function walkClear(x,z,tx,tz){
-  let s=1;while(s>.2&&(walkBlocked(x+tx*s,z+tz*s)||!spotFree(x+tx*s,z+tz*s)))s*=.5;
+  let s=1;while(s>.2&&(footBlocked(x+tx*s,z+tz*s)||!spotFree(x+tx*s,z+tz*s)))s*=.5;
   return s>.2?s:0;
 }
 function walkStep(dt){

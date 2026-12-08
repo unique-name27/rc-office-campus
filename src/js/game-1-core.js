@@ -11,13 +11,10 @@ if(TOUCH)document.body.classList.add("touch");
 addEventListener("pointerdown",e=>{if(e.pointerType==="touch")document.body.classList.add("touch")},{capture:true,passive:true});
 const store={get(k){try{return localStorage.getItem(k)}catch(_){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(_){}}};
 const V3=THREE.Vector3,HEX=/^#[0-9a-fA-F]{6}$/;
-let jseed=1;const jr=()=>{jseed=(jseed*16807)%2147483647;return(jseed-1)/2147483646};
 function bright(hex){const c=new THREE.Color(hex),h={};c.getHSL(h);if(h.s<.12)return"#FFFFFF";c.setHSL(h.h,Math.max(h.s,.75),Math.max(h.l,.62));return"#"+c.getHexString()}
 const lum=hex=>{const c=new THREE.Color(hex),f=v=>v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);return .2126*f(c.r)+.7152*f(c.g)+.0722*f(c.b)};
 const fmt=t=>{const cs=Math.round(t*100),m=Math.floor(cs/6000),s=(cs-m*6000)/100;return m+":"+(s<10?"0":"")+s.toFixed(2)};
-const safeHex=(c,d)=>HEX.test(c)?c:d;
 const mix=(a,b,t)=>new THREE.Color(a).lerp(new THREE.Color(b),t);
-const esc=s=>String(s==null?"":s);
 const plural=(n,w,p)=>n+" "+(n===1?w:(p||w+"s"));
 const nf=n=>Number(n).toLocaleString("en-US");
 
@@ -71,7 +68,7 @@ const ST=[
 {n:"Vector arcade",d:"Glowing green line art on black, with old-monitor scanlines.",bg:"#030703",mat:"basic",faceIsBg:true,depthOnly:true,light:"none",edges:{c:"#39FF6A",o:.95},carEdge:true,grid:{c:"#39FF6A",o:.22},scan:true,glowCss:"drop-shadow(0 0 1.5px #39FF6A) drop-shadow(0 0 5px rgba(57,255,106,.6))",ui:"dark",label:{bg:"rgba(3,12,4,.92)",fg:"#9CFFB4",sub:"#39FF6A"},acc:"#F2FFF4",fog:null,skid:["paint",.6,1],smoke:["#39FF6A",.3,1],pal:PAL({})}
 ];
 const LABEL={light:{bg:"rgba(250,251,248,.93)",fg:"#1F2421",sub:"#5D655F"},dark:{bg:"rgba(12,13,30,.9)",fg:"#F2F4FA",sub:"#9FB0C8"}};
-let S=null,cur=-1,root=null,HULL=null,sun=null,lineMats=[],glowMats=[],signs=[];
+let S=null,root=null,HULL=null,sun=null,lineMats=[],signs=[];
 const sunDir=new V3(3.5,6.5,3).normalize();
 const NOSHADOW={floor:1,carpet:1,win:1,glassRoom:1,screen:1,light:1,tail:1,led:1,bwin:1,stripe:1,pad:1,booth:1};
 const NOOUT={floor:1,carpet:1,win:1,screen:1,light:1,tail:1,ramp:1,rampSide:1,glassRoom:1,led:1,bwin:1,stripe:1,pad:1,booth:1};
@@ -90,8 +87,6 @@ function mat(role,co){
   if(role==="bwin"&&!S.faceIsBg){base.transparent=true;base.opacity=.85}
   if(S.mat==="basic")return new THREE.MeshBasicMaterial(base);
   if(role==="screen")base.emissive=new THREE.Color(base.color).multiplyScalar(.55);
-  if(S.mat==="phong"){const gl=role==="car"||role==="carbody"||role==="glass"||role==="rim"||role==="metal"||role==="bwin";return new THREE.MeshPhongMaterial(Object.assign(base,{shininess:role==="glass"?130:role==="car"||role==="carbody"?95:gl?80:10,specular:gl?0x888888:0x151515}))}
-  if(S.mat==="flat")return new THREE.MeshPhongMaterial(Object.assign(base,{flatShading:true,shininess:0,specular:0x000000}));
   if(S.mat==="toon")return new THREE.MeshToonMaterial(Object.assign(base,{gradientMap:GRAD}));
   return new THREE.MeshLambertMaterial(base);
 }
@@ -102,7 +97,7 @@ function hullGeo(geo,t){if(!geo.boundingBox)geo.computeBoundingBox();t=t==null?h
 function edgeColor(role,o){
   if(!S.edges)return null;
   if(o&&o.edge)return o.edge;
-  if(o&&o.car){if(S.noCarEdge)return null;if(S.carEdge)return bright(o.paint||"#ffffff");if(S.carEdgeColor)return S.carEdgeColor}
+  if(o&&o.car&&S.carEdge)return bright(o.paint||"#ffffff");
   return(S.edgeRole&&S.edgeRole[role])||S.edges.c;
 }
 function part(geo,role,x,y,z,parent,o){
@@ -111,7 +106,6 @@ function part(geo,role,x,y,z,parent,o){
   if(S.shadows){m.receiveShadow=true;if(!NOSHADOW[role]&&!o.noCast)m.castShadow=true}
   if(S.edges&&role!=="floor"&&!o.noEdge){const ec=edgeColor(role,o);if(ec){const lm=new THREE.LineBasicMaterial({color:ec,transparent:S.edges.o<1,opacity:S.edges.o});lineMats.push(lm);m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,30),lm))}}
   if(S.outline&&!NOOUT[role]&&!o.noOutline)hullChild(m,geo,o.car);
-  if(S.jitter&&!o.car&&!o.still&&!NOOUT[role]&&role!=="wall"){m.rotation.y+=(jr()-.5)*S.jitter*2;m.rotation.z+=(jr()-.5)*S.jitter*.6}
   return m;
 }
 function rr(w,h,rad){const s=new THREE.Shape(),x=-w/2,y=-h/2;s.moveTo(x+rad,y);s.lineTo(x+w-rad,y);s.quadraticCurveTo(x+w,y,x+w,y+rad);s.lineTo(x+w,y+h-rad);s.quadraticCurveTo(x+w,y+h,x+w-rad,y+h);s.lineTo(x+rad,y+h);s.quadraticCurveTo(x,y+h,x,y+h-rad);s.lineTo(x,y+rad);s.quadraticCurveTo(x,y,x+rad,y);return s}
@@ -122,9 +116,8 @@ function bx(w,h,d){
   const r=Math.min(S.roundR||.035,w*.3,h*.3,d*.3),iw=Math.max(.002,w-2*r),ih=Math.max(.002,h-2*r),id=Math.max(.002,d-2*r);
   const g=new THREE.ExtrudeGeometry(rr(iw,ih,S.roundR?Math.min(r,Math.min(iw,ih)*.25):Math.min(iw,ih)*.25),{depth:id,bevelEnabled:true,bevelThickness:r,bevelSize:r,bevelSegments:3,curveSegments:4});g.translate(0,0,-id/2);return g;
 }
-const seg=n=>S.lowpoly?Math.max(5,Math.round(n/3)):n;
 function cyl(rt,rb,h,n){
-  return new THREE.CylinderGeometry(rt,rb,h,seg(n||18));
+  return new THREE.CylinderGeometry(rt,rb,h,n||18);
 }
 
 /* instanced groups: faces + optional outline hulls + optional baked edge lines, all moved together.
@@ -175,23 +168,16 @@ function textCanvas(lines,opts){
   return c;
 }
 function spriteFrom(canvas,h,top){
-  const tex=texCS(new THREE.CanvasTexture(canvas));tex.minFilter=THREE.LinearFilter;
+  const tex=texCS(new THREE.CanvasTexture(canvas));tex.minFilter=THREE.LinearMipmapLinearFilter; // mipmaps, so a far-off sign doesn't shimmer
   const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:!top,transparent:true,fog:false,toneMapped:false}));
   s.scale.set(h*canvas.width/canvas.height,h,1);s.userData.h=h;s.userData.ar=canvas.width/canvas.height;if(top)s.renderOrder=10;return s;
 }
 function disposeSprite(s){if(!s)return;if(s.parent)s.parent.remove(s);s.material.map.dispose();s.material.dispose()}
 function addSign(lines,x,y,z,h,stripe){const s=spriteFrom(textCanvas(lines,{stripe}),h);s.position.set(x,y,z);root.add(s);signs.push({s,lines,stripe,h});return s}
 
-/* ---------- car + walker models ---------- */
+/* ---------- car models ---------- */
 // the RC car, dog and cat are in game-1b-avatars.js (modeled in Blender)
-function makeWalker(paint){
-  const g=new THREE.Group();root.add(g);
-  const face=S.carFace?pal("chair"):paint,o={car:true,paint,color:face};
-  part(cyl(.17,.22,1.0,14),"body",0,.62,0,g,o);part(new THREE.SphereGeometry(.15,14,10),"head",0,1.32,0,g,{car:true,paint});
-  part(new THREE.BoxGeometry(.16,.05,.05),"light",0,1.34,-.13,g,{car:true,paint});
-  return g;
-}
-function dropVis(o){if(!o)return;const g=o.g||o;if(g.parent)g.parent.remove(g);const gone=new Set();g.traverse(x=>{if(x.geometry&&!x.geometry.userData.keep)x.geometry.dispose();if(x.material&&x.material!==HULL&&x.material!==INVIS){if(x.material.map&&!SHARED.has(x.material.map))x.material.map.dispose();x.material.dispose();gone.add(x.material)}});if(gone.size){lineMats=lineMats.filter(m=>!gone.has(m));glowMats=glowMats.filter(m=>!gone.has(m))}}
+function dropVis(o){if(!o)return;const g=o.g||o;if(g.parent)g.parent.remove(g);const gone=new Set();g.traverse(x=>{if(x.geometry&&!x.geometry.userData.keep)x.geometry.dispose();if(x.material&&x.material!==HULL&&x.material!==INVIS){if(x.material.map&&!SHARED.has(x.material.map))x.material.map.dispose();x.material.dispose();gone.add(x.material)}});if(gone.size)lineMats=lineMats.filter(m=>!gone.has(m))}
 
 /* ---------- fx: skids, smoke, sparks, markers ---------- */
 const fx=new THREE.Group();scene.add(fx);
