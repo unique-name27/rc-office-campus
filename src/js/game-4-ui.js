@@ -3,7 +3,7 @@
 /* ---------- input ---------- */
 const keys={},tc={gas:false,brake:false,boost:false,drift:false,jump:false,joy:false,jx:0};
 const q=$("q"),typing=()=>{const a=document.activeElement;return!!a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT"||a.isContentEditable)};
-let edOpen=false;
+let edOpen=false,pickOpen=false; // pickOpen: the first screen (Drive or Map) is up
 function readDrive(){
   const k=keys,up=k.KeyW||k.ArrowUp,dn=k.KeyS||k.ArrowDown,lf=k.KeyA||k.ArrowLeft,rt=k.KeyD||k.ArrowRight;
   const boost=!!(k.ShiftLeft||k.ShiftRight||tc.boost),drift=me.kind==="car"&&!!(k.Space||tc.drift);let thr=0,steer=0;
@@ -20,6 +20,7 @@ addEventListener("keydown",e=>{
   if(edOpen)return;
   audio();
   if(!$("setup").hidden){if(e.key==="Escape"&&!$("dlg")){closeSetup()}return}
+  if(pickOpen){pickKey(e);return} // the first screen has its own keys
   if(mapOpen){mapKey(e);return} // the directions map has its own keys
   if(e.key==="/"&&!typing()){e.preventDefault();openFind();return}
   if(e.key==="Escape"){if(typing()){if(document.activeElement===wq&&(wList.length||wMsg)){renderWhere([]);return}document.activeElement.blur();return}if(!$("mePop").hidden){closeMe();return}if($("panel").classList.contains("open")){closeFind();return}if(rv&&mode==="overview"){rvClose();return}if(!$("result").hidden){closeResult();return}if(elevAt){elevDismissed=elevAt.id;hideElev();return}if(mode!=="overview"&&!fly&&!trans){setOpts(!optsOpen);return}}
@@ -222,6 +223,7 @@ function renderStart(){
   $("go").textContent=mode==="overview"?"Let's go":"Keep driving";
   renderLegend();
   if(mapOpen){mapRenderChrome();mapEditLink()} // who may edit is known once the page's capabilities arrive
+  if(pickOpen)$("firstH").textContent=DATA.campus.name||"Campus"; // (the page's own campus may arrive after the sample)
 }
 
 /* ---------- where to: type a person, team, room or floor and get taken there; or a surprise ---------- */
@@ -756,7 +758,7 @@ let dataSettled=false,bootLate=false; // bootLate: the 4 s fallback ran before t
 let coverTok=0;
 function showLoading(){coverTok++;const fd=$("fade"),ft=$("fadeT");ft.textContent="Loading the campus…";fd.dataset.on="1"}
 const introAtLift=()=>{if(mode==="drive")introDrive()}; // the swoop onto your car, seen (it may have run behind the cover already)
-function hideLoading(then){const tok=++coverTok;Promise.race([mapOpen?Promise.resolve():BAKE.ready(),sleep(2500)]).then(()=>sleep(160)).then(()=>{if(tok!==coverTok||trans||$("fade").dataset.on!=="1")return;if(!mapOpen)BAKE.reveal();$("fade").dataset.on="0";if(then)then()})} // (over the map, 3D isn't seen yet: no wait for its light, and closeMap reveals it) // (a floor change mid-wait lifts its own fade: nothing left to lift or swoop)
+function hideLoading(then){const tok=++coverTok,cov=mapOpen||pickOpen;Promise.race([cov?Promise.resolve():BAKE.ready(),sleep(2500)]).then(()=>sleep(160)).then(()=>{if(tok!==coverTok||trans||$("fade").dataset.on!=="1")return;if(!mapOpen&&!pickOpen)BAKE.reveal();$("fade").dataset.on="0";if(then)then()})} // (over the map, 3D isn't seen yet: no wait for its light, and closeMap reveals it) // (a floor change mid-wait lifts its own fade: nothing left to lift or swoop)
 
 /* ---------- auto floor plans for imported people (keeps the floor's rooms, re-divides team areas by headcount) ---------- */
 function autoFloor(base,roster,teams){
@@ -1265,7 +1267,7 @@ let last=performance.now(),lblAcc=0,lookAcc=0,mapAcc=0,rosterAcc=0,movingCls=fal
 function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(.05,(now-last)/1000);last=now;if(!(dt>0)||!WM)return;
-  if(edOpen||mapOpen){if(presT>1){presT=0;sendPresence()}presT+=dt;return} // the editor or the directions map covers the screen: skip simulation and rendering
+  if(edOpen||mapOpen||pickOpen){if(presT>1){presT=0;sendPresence()}presT+=dt;return} // the editor or the directions map covers the screen: skip simulation and rendering
   T+=dt;
   const ctl=mode==="drive"&&!fly&&!trans&&!((run&&run.phase==="count")||(race&&race.phase==="count"))&&$("result").hidden?readDrive():IDLE;
   const bctl=BOTPATH.length?botCtl(bot,dt):IDLE,n=Math.max(1,Math.ceil(dt/(1/120)));
@@ -1315,6 +1317,39 @@ function audioFrame(){
   if(drv&&me.kind!=="car"&&!me.air&&Math.hypot(me.vx,me.vz)>.6){const st=Math.floor((me.phase||0)/Math.PI);if(st!==stepPh){stepPh=st;SFX.step(me.kind)}}
 }
 
+/* ---------- the first screen: Drive or Map ---------- */
+// It covers the paused 3D world (like the map) until you pick; the button you picked last time has the focus, so
+// Enter repeats it. D and M (or G) pick, the arrow keys move between the two.
+function openPick(){
+  pickOpen=true;document.body.dataset.first="1";$("first").hidden=false;$("firstH").textContent=(DATA&&DATA.campus.name)||"Campus";
+  const last=store.get("rc-start")==="map"?"map":store.get("rc-start")?"drive":"";
+  $(last==="map"?"pkMap":"pkDrive").focus({preventScroll:true});
+}
+function pickStart(m){
+  if(!pickOpen)return;pickOpen=false;document.body.dataset.first="0";
+  if($("first").contains(document.activeElement))document.activeElement.blur();
+  $("first").hidden=true;store.set("rc-start",m);stopKeys();
+  if(m==="map"){openMap({home:true});return}
+  try{if(HD.grace)HD.grace(4000);HD.warm()}catch(_){} // 3D was paused under the first screen
+  revealBakeSoon();introDrive();
+}
+function pickKey(e){
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=e.key.toLowerCase();
+  if(k==="d"){e.preventDefault();pickStart("drive");return}
+  if(k==="m"||k==="g"){e.preventDefault();pickStart("map");return}
+  if(/^Arrow/.test(e.key)){e.preventDefault();$(document.activeElement===$("pkDrive")?"pkMap":"pkDrive").focus()}
+}
+$("pkDrive").onclick=()=>pickStart("drive");
+$("pkMap").onclick=()=>pickStart("map");
+// a bake still on its way when 3D first shows (from the map or the first screen): a short cover (up to .9 s) while it lands, so
+// 3D opens with its baked light; later than that it stays off for this visit (it never switches the light in front of you)
+function revealBakeSoon(){
+  if(BAKE.loading&&!trans){const tok=++coverTok,fd=$("fade");$("fadeT").textContent="Loading the campus…";fd.dataset.on="1";
+    Promise.race([BAKE.ready(),sleep(900)]).then(()=>{if(tok!==coverTok||trans)return;BAKE.reveal();fd.dataset.on="0"})}
+  else BAKE.reveal();
+}
+
 /* ---------- boot ---------- */
 try{DEMO=CAMPUS.demo(LAYOUT)}catch(e){console.error(e);fatal("The campus couldn't be built. Reload the page to try again.");return}
 DATA=null;mergeData(true);
@@ -1323,10 +1358,11 @@ HD.restyle(); // sizes the canvas for the quality level (and sets up Studio's po
 const bootKey=store.get("rc-world");
 {const ks=floorKeys();enterWorld(bootKey&&(bootKey==="campus"||ks.includes(bootKey))?bootKey:(ks[0]||"campus"))}
 setAvatar(me.kind);setMuted(muted);setOpts(true);updateRunBtn();
-// the page opens on the directions map (the floor plan, Where to?, the way there step by step). "Open in 3D next time" (or a
-// #3d link, which the bake tools use) opens in the driver's seat as before; G or the 3D button switches either way.
-if(/(^|[#&,])3d(?![a-z0-9])/i.test(location.hash)||store.get("rc-start")==="3d")introDrive();
-else{setMode("overview");poseFor("overview",camPos,camLook);camera.fov=fovFor("overview");camera.updateProjectionMatrix();openMap({home:true})}
+// the page opens on a first screen with two ways in: Drive (3D) or Map (the directions map). A #3d link (the bake tools use it)
+// goes straight to the driver's seat, a #map link straight to the map; G or the Map / 3D buttons switch either way after.
+if(/(^|[#&,])3d(?![a-z0-9])/i.test(location.hash))introDrive();
+else{setMode("overview");poseFor("overview",camPos,camLook);camera.fov=fovFor("overview");camera.updateProjectionMatrix();
+  if(/(^|[#&,])map(?![a-z0-9])/i.test(location.hash))openMap({home:true});else openPick()}
 // remember the floor, but never the sample floor shown while the page's own data is still loading
 const saveWorld=()=>{if(dataSettled&&!bootLate)store.set("rc-world",WKEY)};
 addEventListener("pagehide",saveWorld);

@@ -231,8 +231,11 @@ is down at driving height. Drive it while already driving cuts straight to the s
 Cameras: `camMode` "third" (behind and above) or "top" (north-up), V toggles, kept in localStorage `rc-cam`; both read the keys
 the same way (forward = the way you face). Walking was removed: there is no walk mode and no first-person camera.
 Directions map keys: G opens the map from 3D and goes back; on the map / search, [ ] the route's floors, + − 0 zoom, X clear, Esc
-closes a list or the place card (and the map, when it was opened from 3D). The map opens at boot unless `location.hash` has `3d` (the
-bake tools use `rc.html#3d`) or localStorage `rc-start` is `"3d"` ("Open in 3D next time").
+closes a list or the place card (and the map, when it was opened from 3D). The page opens on a first screen (`#first`, `openPick` / `pickStart` in
+game-4-ui.js) with two buttons, Drive (`introDrive`) and Map (`openMap({home:true})`); the 3D world waits paused under it, like under
+the map (`pickOpen` in `frame()`, no bake wait in `hideLoading`, `revealBakeSoon` when 3D first shows). localStorage `rc-start`
+("drive" / "map") remembers the last pick, whose button gets the focus; D, M or G pick. `location.hash` `3d` (the bake tools use
+`rc.html#3d`) goes straight to driving, `map` straight to the map.
 
 ## 7. IMPORT  (`IMPORT`)
 ```js

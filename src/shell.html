@@ -260,8 +260,24 @@ body.touch #help{display:none}
 /* directions map: the page opens on the floor plan (the editor's look) with "Where to?", the route drawn on it and the way
    there step by step. 3D (drive / overview, or See it in 3D: the steps beside the overview) is one tap away; G or the Map button brings the map back. */
 #mapScr{position:fixed;inset:0;z-index:11;background:var(--ground);color:var(--ink);display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"top top" "side stage"}
-body[data-map="1"] :is(#stage,#bar,#start,#rv,#side,#panel,#mePop,#mapwrap,#status,#speedo,#look,#help,#elev,#touch,#result,#tip,#count,#scan,#vig){visibility:hidden}
-body[data-map="1"] #toast{z-index:12}
+body:is([data-map="1"],[data-first="1"]) :is(#stage,#bar,#start,#rv,#side,#panel,#mePop,#mapwrap,#status,#speedo,#look,#help,#elev,#touch,#result,#tip,#count,#scan,#vig){visibility:hidden}
+/* the first screen: Drive or Map. Flat, square, one font, nothing else on it */
+#first{position:fixed;inset:0;z-index:11;background:var(--ground);color:var(--ink);display:flex;align-items:center;justify-content:center;overflow:auto;padding:max(24px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(24px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+#first .pkin{width:min(760px,100%)}
+#first h1{margin:0;font:800 clamp(30px,5vw,44px)/1.05 var(--display);letter-spacing:-.02em;text-wrap:balance}
+#first .pksub{margin:10px 0 24px;font:500 17px/1.4 var(--display);color:var(--muted)}
+#first .pkrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pkb{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:10px;min-height:220px;padding:24px;background:var(--btn);color:var(--ink);border:2px solid var(--ink);border-radius:0}
+.pkb svg{width:72px;height:45px;flex:none}
+.pkb b{font:800 32px/1 var(--display);margin-top:auto}
+.pkb span{font:500 16px/1.4 var(--display);color:var(--muted)}
+.pkb:hover{border-color:var(--accent)}
+.pkb:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+body.touch .kbonly{display:none}
+#first .pknote{margin:18px 0 0;font:500 14px/1.4 var(--display);color:var(--muted)}
+@media (max-width:600px){#first .pkrow{grid-template-columns:minmax(0,1fr)}.pkb{min-height:150px;padding:18px}.pkb b{font-size:28px}}
+@media (max-height:520px) and (min-width:601px){.pkb{min-height:150px}#first .pksub{margin-bottom:14px}}
+body:is([data-map="1"],[data-first="1"]) #toast{z-index:12}
 .mtop{grid-area:top;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
 .mbrand{line-height:1.15;min-width:0;flex:1}
 .mbrand b{display:block;font-size:15px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -497,7 +513,7 @@ body[data-rview="1"][data-mode="overview"] :is(#start,#side,#bTimes),body[data-f
     </div>
     <p class="note" id="mHint">Search for a person, team or room, or tap one on the map, for the way there step by step.</p>
     <div id="mBanner" hidden></div>
-    <div class="mfoot"><button class="lnk" id="mEdit" type="button" hidden>Edit this floor</button><button class="lnk" id="mSetup" type="button" hidden>Set up the campus</button><label class="mchk"><input type="checkbox" id="m3dNext"> Open in 3D next time</label><button class="lnk" id="mPlay" type="button">Drive around in 3D</button></div>
+    <div class="mfoot"><button class="lnk" id="mEdit" type="button" hidden>Edit this floor</button><button class="lnk" id="mSetup" type="button" hidden>Set up the campus</button><button class="lnk" id="mPlay" type="button">Drive around in 3D</button></div>
   </aside>
   <div id="mapStage">
     <canvas id="mapCv" tabindex="0" role="img" aria-label="Floor map"></canvas>
@@ -505,6 +521,17 @@ body[data-rview="1"][data-mode="overview"] :is(#start,#side,#bTimes),body[data-f
     <div class="mzoom glass" role="group" aria-label="Zoom"><button class="tb" id="mZo" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button><button class="tb" id="mFit" type="button" title="Fit (0)">Fit</button><button class="tb" id="mZi" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button></div>
     <div id="mPop" class="glass" hidden role="group" aria-labelledby="mPopN"><div><div class="n" id="mPopN"></div><div class="m" id="mPopM"></div></div><div class="row"><button class="primary" id="mPopGo" type="button">Directions</button><button class="tb" id="mPopX" type="button">Close</button></div></div>
     <div id="mapSr" class="vh" aria-live="polite"></div>
+  </div>
+</section>
+<section id="first" hidden aria-labelledby="firstH">
+  <div class="pkin">
+    <h1 id="firstH">San Jose campus</h1>
+    <p class="pksub">How do you want to start?</p>
+    <div class="pkrow">
+      <button class="pkb" id="pkDrive" type="button" data-pick="drive"><svg viewBox="0 0 64 40" aria-hidden="true"><path d="M5 29V21l9-3 8-9h19l11 9 7 3v8" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="miter"/><path d="M24 18V9M3 29h58" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="17" cy="30" r="5.5" fill="var(--btn)" stroke="currentColor" stroke-width="3"/><circle cx="47" cy="30" r="5.5" fill="var(--btn)" stroke="currentColor" stroke-width="3"/></svg><b>Drive</b><span>Explore the campus in 3D as an RC car, a dog or a cat</span></button>
+      <button class="pkb" id="pkMap" type="button" data-pick="map"><svg viewBox="0 0 64 40" aria-hidden="true"><path d="M8 7l14-4 20 5 14-4v29l-14 4-20-5-14 4z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="miter"/><path d="M22 3v29M42 8v29" fill="none" stroke="currentColor" stroke-width="3"/><path d="M31 25s-6-6-6-10a6 6 0 0112 0c0 4-6 10-6 10z" fill="var(--accent)" stroke="none"/></svg><b>Map</b><span>Find a person or a room and get directions, step by step</span></button>
+    </div>
+    <p class="pknote">You can switch any time with the Map button<span class="kbonly">, or the G key</span>.</p>
   </div>
 </section>
 <div id="dirLive" class="vh" role="status" aria-live="polite"></div>

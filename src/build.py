@@ -64,8 +64,8 @@ ARTIFACT_HEAD = ('<!doctype html><html><head><meta charset=utf8><meta name=viewp
                  '<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}'
                  'html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}'
                  'img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>\n')
-SEARCH = ("A 3D office campus that opens on a floor map with step-by-step directions to any coworker, team or room, including "
-          "elevator rides between floors. You can also drive an RC car or play a dog or a cat through the floors and around the "
+SEARCH = ("A 3D office campus that opens on two choices: Drive, to explore the floors as an RC car, a dog or a cat, or Map, "
+          "for step-by-step directions to any coworker, team or room, including elevator rides between floors. Drivers go through the floors and around the "
           "buildings, race to desks, do coffee runs and collect coins. Bright toy-like low-poly look; like an indoor wayfinding "
           "map crossed with a small driving game.")
 

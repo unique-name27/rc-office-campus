@@ -56,11 +56,8 @@ function closeMap(how){
   if($("mapScr").contains(document.activeElement))document.activeElement.blur();
   // 3D was paused: give the auto quality a moment before it judges the frame rate, and compile what the first frames need
   try{if(HD.grace)HD.grace(4000);HD.warm()}catch(_){}
-  // a bake still on its way: a short cover (up to .9 s) while it lands, so 3D opens with its baked light; later than that it stays
-  // off for this visit (it never switches the light in front of you). hideLoading left this to us when the map was the first screen
-  if(BAKE.loading&&!trans){const tok=++coverTok,fd=$("fade");$("fadeT").textContent="Loading the campus…";fd.dataset.on="1";
-    Promise.race([BAKE.ready(),sleep(900)]).then(()=>{if(tok!==coverTok||trans)return;BAKE.reveal();fd.dataset.on="0"})}
-  else BAKE.reveal();
+  // (hideLoading left the baked light to us when the map was the first screen)
+  revealBakeSoon();
   stopKeys();
   if(how==="3d"&&mode==="overview"&&!fly&&!trans&&mapSt.opened==="boot")introDrive();
   // the 3D route view under the map: a new route there is shown from its start (rvRender); none left closes the view
@@ -73,7 +70,6 @@ function mapInit(){
   if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{if(mapOpen)mapResize()}).observe($("mapStage"));
   addEventListener("resize",()=>{if(mapOpen)mapResize()});
   try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>mapInval())}catch(_){}
-  $("m3dNext").checked=store.get("rc-start")==="3d";
 }
 function mapRenderChrome(){
   $("mapBrand").textContent=DATA.campus.name||"Campus";
@@ -480,7 +476,6 @@ $("mSee").onclick=mapSee3D;
 $("m3dB").onclick=()=>closeMap("3d");
 $("mPlay").onclick=()=>closeMap("3d");
 $("mMapB").onclick=mapFitView;
-$("m3dNext").addEventListener("change",e=>{store.set("rc-start",e.target.checked?"3d":"map");toast(e.target.checked?"Next time the page opens in 3D. G brings the map back.":"Next time the page opens on this map.")});
 /* ---------- See it in 3D: the route view ---------- */
 // The 3D overview with the route's steps beside it (#rv; the start card steps aside). Back / Next (or the arrow keys, or a step
 // in the list) show each step where it happens: the camera behind you the way you'd be going, the step's words on a label

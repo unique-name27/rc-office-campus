@@ -265,8 +265,24 @@ body.touch #help{display:none}
 /* directions map: the page opens on the floor plan (the editor's look) with "Where to?", the route drawn on it and the way
    there step by step. 3D (drive / overview, or See it in 3D: the steps beside the overview) is one tap away; G or the Map button brings the map back. */
 #mapScr{position:fixed;inset:0;z-index:11;background:var(--ground);color:var(--ink);display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"top top" "side stage"}
-body[data-map="1"] :is(#stage,#bar,#start,#rv,#side,#panel,#mePop,#mapwrap,#status,#speedo,#look,#help,#elev,#touch,#result,#tip,#count,#scan,#vig){visibility:hidden}
-body[data-map="1"] #toast{z-index:12}
+body:is([data-map="1"],[data-first="1"]) :is(#stage,#bar,#start,#rv,#side,#panel,#mePop,#mapwrap,#status,#speedo,#look,#help,#elev,#touch,#result,#tip,#count,#scan,#vig){visibility:hidden}
+/* the first screen: Drive or Map. Flat, square, one font, nothing else on it */
+#first{position:fixed;inset:0;z-index:11;background:var(--ground);color:var(--ink);display:flex;align-items:center;justify-content:center;overflow:auto;padding:max(24px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(24px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+#first .pkin{width:min(760px,100%)}
+#first h1{margin:0;font:800 clamp(30px,5vw,44px)/1.05 var(--display);letter-spacing:-.02em;text-wrap:balance}
+#first .pksub{margin:10px 0 24px;font:500 17px/1.4 var(--display);color:var(--muted)}
+#first .pkrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pkb{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:10px;min-height:220px;padding:24px;background:var(--btn);color:var(--ink);border:2px solid var(--ink);border-radius:0}
+.pkb svg{width:72px;height:45px;flex:none}
+.pkb b{font:800 32px/1 var(--display);margin-top:auto}
+.pkb span{font:500 16px/1.4 var(--display);color:var(--muted)}
+.pkb:hover{border-color:var(--accent)}
+.pkb:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+body.touch .kbonly{display:none}
+#first .pknote{margin:18px 0 0;font:500 14px/1.4 var(--display);color:var(--muted)}
+@media (max-width:600px){#first .pkrow{grid-template-columns:minmax(0,1fr)}.pkb{min-height:150px;padding:18px}.pkb b{font-size:28px}}
+@media (max-height:520px) and (min-width:601px){.pkb{min-height:150px}#first .pksub{margin-bottom:14px}}
+body:is([data-map="1"],[data-first="1"]) #toast{z-index:12}
 .mtop{grid-area:top;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
 .mbrand{line-height:1.15;min-width:0;flex:1}
 .mbrand b{display:block;font-size:15px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -502,7 +518,7 @@ body[data-rview="1"][data-mode="overview"] :is(#start,#side,#bTimes),body[data-f
     </div>
     <p class="note" id="mHint">Search for a person, team or room, or tap one on the map, for the way there step by step.</p>
     <div id="mBanner" hidden></div>
-    <div class="mfoot"><button class="lnk" id="mEdit" type="button" hidden>Edit this floor</button><button class="lnk" id="mSetup" type="button" hidden>Set up the campus</button><label class="mchk"><input type="checkbox" id="m3dNext"> Open in 3D next time</label><button class="lnk" id="mPlay" type="button">Drive around in 3D</button></div>
+    <div class="mfoot"><button class="lnk" id="mEdit" type="button" hidden>Edit this floor</button><button class="lnk" id="mSetup" type="button" hidden>Set up the campus</button><button class="lnk" id="mPlay" type="button">Drive around in 3D</button></div>
   </aside>
   <div id="mapStage">
     <canvas id="mapCv" tabindex="0" role="img" aria-label="Floor map"></canvas>
@@ -510,6 +526,17 @@ body[data-rview="1"][data-mode="overview"] :is(#start,#side,#bTimes),body[data-f
     <div class="mzoom glass" role="group" aria-label="Zoom"><button class="tb" id="mZo" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button><button class="tb" id="mFit" type="button" title="Fit (0)">Fit</button><button class="tb" id="mZi" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button></div>
     <div id="mPop" class="glass" hidden role="group" aria-labelledby="mPopN"><div><div class="n" id="mPopN"></div><div class="m" id="mPopM"></div></div><div class="row"><button class="primary" id="mPopGo" type="button">Directions</button><button class="tb" id="mPopX" type="button">Close</button></div></div>
     <div id="mapSr" class="vh" aria-live="polite"></div>
+  </div>
+</section>
+<section id="first" hidden aria-labelledby="firstH">
+  <div class="pkin">
+    <h1 id="firstH">San Jose campus</h1>
+    <p class="pksub">How do you want to start?</p>
+    <div class="pkrow">
+      <button class="pkb" id="pkDrive" type="button" data-pick="drive"><svg viewBox="0 0 64 40" aria-hidden="true"><path d="M5 29V21l9-3 8-9h19l11 9 7 3v8" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="miter"/><path d="M24 18V9M3 29h58" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="17" cy="30" r="5.5" fill="var(--btn)" stroke="currentColor" stroke-width="3"/><circle cx="47" cy="30" r="5.5" fill="var(--btn)" stroke="currentColor" stroke-width="3"/></svg><b>Drive</b><span>Explore the campus in 3D as an RC car, a dog or a cat</span></button>
+      <button class="pkb" id="pkMap" type="button" data-pick="map"><svg viewBox="0 0 64 40" aria-hidden="true"><path d="M8 7l14-4 20 5 14-4v29l-14 4-20-5-14 4z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="miter"/><path d="M22 3v29M42 8v29" fill="none" stroke="currentColor" stroke-width="3"/><path d="M31 25s-6-6-6-10a6 6 0 0112 0c0 4-6 10-6 10z" fill="var(--accent)" stroke="none"/></svg><b>Map</b><span>Find a person or a room and get directions, step by step</span></button>
+    </div>
+    <p class="pknote">You can switch any time with the Map button<span class="kbonly">, or the G key</span>.</p>
   </div>
 </section>
 <div id="dirLive" class="vh" role="status" aria-live="polite"></div>
@@ -11080,11 +11107,8 @@ function closeMap(how){
   if($("mapScr").contains(document.activeElement))document.activeElement.blur();
   // 3D was paused: give the auto quality a moment before it judges the frame rate, and compile what the first frames need
   try{if(HD.grace)HD.grace(4000);HD.warm()}catch(_){}
-  // a bake still on its way: a short cover (up to .9 s) while it lands, so 3D opens with its baked light; later than that it stays
-  // off for this visit (it never switches the light in front of you). hideLoading left this to us when the map was the first screen
-  if(BAKE.loading&&!trans){const tok=++coverTok,fd=$("fade");$("fadeT").textContent="Loading the campus…";fd.dataset.on="1";
-    Promise.race([BAKE.ready(),sleep(900)]).then(()=>{if(tok!==coverTok||trans)return;BAKE.reveal();fd.dataset.on="0"})}
-  else BAKE.reveal();
+  // (hideLoading left the baked light to us when the map was the first screen)
+  revealBakeSoon();
   stopKeys();
   if(how==="3d"&&mode==="overview"&&!fly&&!trans&&mapSt.opened==="boot")introDrive();
   // the 3D route view under the map: a new route there is shown from its start (rvRender); none left closes the view
@@ -11097,7 +11121,6 @@ function mapInit(){
   if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{if(mapOpen)mapResize()}).observe($("mapStage"));
   addEventListener("resize",()=>{if(mapOpen)mapResize()});
   try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>mapInval())}catch(_){}
-  $("m3dNext").checked=store.get("rc-start")==="3d";
 }
 function mapRenderChrome(){
   $("mapBrand").textContent=DATA.campus.name||"Campus";
@@ -11504,7 +11527,6 @@ $("mSee").onclick=mapSee3D;
 $("m3dB").onclick=()=>closeMap("3d");
 $("mPlay").onclick=()=>closeMap("3d");
 $("mMapB").onclick=mapFitView;
-$("m3dNext").addEventListener("change",e=>{store.set("rc-start",e.target.checked?"3d":"map");toast(e.target.checked?"Next time the page opens in 3D. G brings the map back.":"Next time the page opens on this map.")});
 /* ---------- See it in 3D: the route view ---------- */
 // The 3D overview with the route's steps beside it (#rv; the start card steps aside). Back / Next (or the arrow keys, or a step
 // in the list) show each step where it happens: the camera behind you the way you'd be going, the step's words on a label
@@ -11699,7 +11721,7 @@ function mapRefresh(){
 /* ---------- input ---------- */
 const keys={},tc={gas:false,brake:false,boost:false,drift:false,jump:false,joy:false,jx:0};
 const q=$("q"),typing=()=>{const a=document.activeElement;return!!a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT"||a.isContentEditable)};
-let edOpen=false;
+let edOpen=false,pickOpen=false; // pickOpen: the first screen (Drive or Map) is up
 function readDrive(){
   const k=keys,up=k.KeyW||k.ArrowUp,dn=k.KeyS||k.ArrowDown,lf=k.KeyA||k.ArrowLeft,rt=k.KeyD||k.ArrowRight;
   const boost=!!(k.ShiftLeft||k.ShiftRight||tc.boost),drift=me.kind==="car"&&!!(k.Space||tc.drift);let thr=0,steer=0;
@@ -11716,6 +11738,7 @@ addEventListener("keydown",e=>{
   if(edOpen)return;
   audio();
   if(!$("setup").hidden){if(e.key==="Escape"&&!$("dlg")){closeSetup()}return}
+  if(pickOpen){pickKey(e);return} // the first screen has its own keys
   if(mapOpen){mapKey(e);return} // the directions map has its own keys
   if(e.key==="/"&&!typing()){e.preventDefault();openFind();return}
   if(e.key==="Escape"){if(typing()){if(document.activeElement===wq&&(wList.length||wMsg)){renderWhere([]);return}document.activeElement.blur();return}if(!$("mePop").hidden){closeMe();return}if($("panel").classList.contains("open")){closeFind();return}if(rv&&mode==="overview"){rvClose();return}if(!$("result").hidden){closeResult();return}if(elevAt){elevDismissed=elevAt.id;hideElev();return}if(mode!=="overview"&&!fly&&!trans){setOpts(!optsOpen);return}}
@@ -11918,6 +11941,7 @@ function renderStart(){
   $("go").textContent=mode==="overview"?"Let's go":"Keep driving";
   renderLegend();
   if(mapOpen){mapRenderChrome();mapEditLink()} // who may edit is known once the page's capabilities arrive
+  if(pickOpen)$("firstH").textContent=DATA.campus.name||"Campus"; // (the page's own campus may arrive after the sample)
 }
 
 /* ---------- where to: type a person, team, room or floor and get taken there; or a surprise ---------- */
@@ -12452,7 +12476,7 @@ let dataSettled=false,bootLate=false; // bootLate: the 4 s fallback ran before t
 let coverTok=0;
 function showLoading(){coverTok++;const fd=$("fade"),ft=$("fadeT");ft.textContent="Loading the campus…";fd.dataset.on="1"}
 const introAtLift=()=>{if(mode==="drive")introDrive()}; // the swoop onto your car, seen (it may have run behind the cover already)
-function hideLoading(then){const tok=++coverTok;Promise.race([mapOpen?Promise.resolve():BAKE.ready(),sleep(2500)]).then(()=>sleep(160)).then(()=>{if(tok!==coverTok||trans||$("fade").dataset.on!=="1")return;if(!mapOpen)BAKE.reveal();$("fade").dataset.on="0";if(then)then()})} // (over the map, 3D isn't seen yet: no wait for its light, and closeMap reveals it) // (a floor change mid-wait lifts its own fade: nothing left to lift or swoop)
+function hideLoading(then){const tok=++coverTok,cov=mapOpen||pickOpen;Promise.race([cov?Promise.resolve():BAKE.ready(),sleep(2500)]).then(()=>sleep(160)).then(()=>{if(tok!==coverTok||trans||$("fade").dataset.on!=="1")return;if(!mapOpen&&!pickOpen)BAKE.reveal();$("fade").dataset.on="0";if(then)then()})} // (over the map, 3D isn't seen yet: no wait for its light, and closeMap reveals it) // (a floor change mid-wait lifts its own fade: nothing left to lift or swoop)
 
 /* ---------- auto floor plans for imported people (keeps the floor's rooms, re-divides team areas by headcount) ---------- */
 function autoFloor(base,roster,teams){
@@ -12961,7 +12985,7 @@ let last=performance.now(),lblAcc=0,lookAcc=0,mapAcc=0,rosterAcc=0,movingCls=fal
 function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(.05,(now-last)/1000);last=now;if(!(dt>0)||!WM)return;
-  if(edOpen||mapOpen){if(presT>1){presT=0;sendPresence()}presT+=dt;return} // the editor or the directions map covers the screen: skip simulation and rendering
+  if(edOpen||mapOpen||pickOpen){if(presT>1){presT=0;sendPresence()}presT+=dt;return} // the editor or the directions map covers the screen: skip simulation and rendering
   T+=dt;
   const ctl=mode==="drive"&&!fly&&!trans&&!((run&&run.phase==="count")||(race&&race.phase==="count"))&&$("result").hidden?readDrive():IDLE;
   const bctl=BOTPATH.length?botCtl(bot,dt):IDLE,n=Math.max(1,Math.ceil(dt/(1/120)));
@@ -13011,6 +13035,39 @@ function audioFrame(){
   if(drv&&me.kind!=="car"&&!me.air&&Math.hypot(me.vx,me.vz)>.6){const st=Math.floor((me.phase||0)/Math.PI);if(st!==stepPh){stepPh=st;SFX.step(me.kind)}}
 }
 
+/* ---------- the first screen: Drive or Map ---------- */
+// It covers the paused 3D world (like the map) until you pick; the button you picked last time has the focus, so
+// Enter repeats it. D and M (or G) pick, the arrow keys move between the two.
+function openPick(){
+  pickOpen=true;document.body.dataset.first="1";$("first").hidden=false;$("firstH").textContent=(DATA&&DATA.campus.name)||"Campus";
+  const last=store.get("rc-start")==="map"?"map":store.get("rc-start")?"drive":"";
+  $(last==="map"?"pkMap":"pkDrive").focus({preventScroll:true});
+}
+function pickStart(m){
+  if(!pickOpen)return;pickOpen=false;document.body.dataset.first="0";
+  if($("first").contains(document.activeElement))document.activeElement.blur();
+  $("first").hidden=true;store.set("rc-start",m);stopKeys();
+  if(m==="map"){openMap({home:true});return}
+  try{if(HD.grace)HD.grace(4000);HD.warm()}catch(_){} // 3D was paused under the first screen
+  revealBakeSoon();introDrive();
+}
+function pickKey(e){
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=e.key.toLowerCase();
+  if(k==="d"){e.preventDefault();pickStart("drive");return}
+  if(k==="m"||k==="g"){e.preventDefault();pickStart("map");return}
+  if(/^Arrow/.test(e.key)){e.preventDefault();$(document.activeElement===$("pkDrive")?"pkMap":"pkDrive").focus()}
+}
+$("pkDrive").onclick=()=>pickStart("drive");
+$("pkMap").onclick=()=>pickStart("map");
+// a bake still on its way when 3D first shows (from the map or the first screen): a short cover (up to .9 s) while it lands, so
+// 3D opens with its baked light; later than that it stays off for this visit (it never switches the light in front of you)
+function revealBakeSoon(){
+  if(BAKE.loading&&!trans){const tok=++coverTok,fd=$("fade");$("fadeT").textContent="Loading the campus…";fd.dataset.on="1";
+    Promise.race([BAKE.ready(),sleep(900)]).then(()=>{if(tok!==coverTok||trans)return;BAKE.reveal();fd.dataset.on="0"})}
+  else BAKE.reveal();
+}
+
 /* ---------- boot ---------- */
 try{DEMO=CAMPUS.demo(LAYOUT)}catch(e){console.error(e);fatal("The campus couldn't be built. Reload the page to try again.");return}
 DATA=null;mergeData(true);
@@ -13019,10 +13076,11 @@ HD.restyle(); // sizes the canvas for the quality level (and sets up Studio's po
 const bootKey=store.get("rc-world");
 {const ks=floorKeys();enterWorld(bootKey&&(bootKey==="campus"||ks.includes(bootKey))?bootKey:(ks[0]||"campus"))}
 setAvatar(me.kind);setMuted(muted);setOpts(true);updateRunBtn();
-// the page opens on the directions map (the floor plan, Where to?, the way there step by step). "Open in 3D next time" (or a
-// #3d link, which the bake tools use) opens in the driver's seat as before; G or the 3D button switches either way.
-if(/(^|[#&,])3d(?![a-z0-9])/i.test(location.hash)||store.get("rc-start")==="3d")introDrive();
-else{setMode("overview");poseFor("overview",camPos,camLook);camera.fov=fovFor("overview");camera.updateProjectionMatrix();openMap({home:true})}
+// the page opens on a first screen with two ways in: Drive (3D) or Map (the directions map). A #3d link (the bake tools use it)
+// goes straight to the driver's seat, a #map link straight to the map; G or the Map / 3D buttons switch either way after.
+if(/(^|[#&,])3d(?![a-z0-9])/i.test(location.hash))introDrive();
+else{setMode("overview");poseFor("overview",camPos,camLook);camera.fov=fovFor("overview");camera.updateProjectionMatrix();
+  if(/(^|[#&,])map(?![a-z0-9])/i.test(location.hash))openMap({home:true});else openPick()}
 // remember the floor, but never the sample floor shown while the page's own data is still loading
 const saveWorld=()=>{if(dataSettled&&!bootLate)store.set("rc-world",WKEY)};
 addEventListener("pagehide",saveWorld);
