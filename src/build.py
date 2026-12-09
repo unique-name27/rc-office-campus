@@ -55,7 +55,7 @@ window.__rc={get me(){return me},get bot(){return bot},get WKEY(){return WKEY},g
   get SND(){return SND},get motor(){return motor},get eng(){return eng},get master(){return master},get AC(){return AC},BAKE,
   get fun(){return fun},get power(){return power},get coinTotal(){return coinTotal},funWorld,funPower,funFrame,FUN,whereGo,whereSearch,surprise,get SUGG(){return SUGG},openSuggest,sendSuggestion,reviewSuggestion,dropSuggestion,get canSetup(){return canSetup},get db(){return db},
   GUIDE,openMap,closeMap,mapGo,mapPick,mapSee3D,mapShowLeg,mapStepFocus,mapTap,mapHitTest,mapFromObj,ovFrameRoute,clearRoute,introDrive,navWorld,get mapOpen(){return mapOpen},get mapSt(){return mapSt},get MAPV(){return MAPV},get ribMesh(){return ribMesh},get ov(){return ov},
-  rvOpen,rvClose,rvStep,rvStepBy,rvTag,rvShowLeg,tagActAt,ovPan,cycleCam,readDrive,get rv(){return rv},get camMode(){return camMode},get ribT(){return ribT},get stepTag(){return stepTag},get vShiftY(){return vShiftY},camGuard,camOccList,get camPos(){return camPos}};
+  rvOpen,rvClose,rvStep,rvStepBy,rvTag,rvShowLeg,tagActAt,ovPan,cycleCam,readDrive,get rv(){return rv},get camMode(){return camMode},get ribT(){return ribT},get stepTag(){return stepTag},get vShiftY(){return vShiftY},camGuard,camOccList,get camPos(){return camPos},get camLook(){return camLook},get iso(){return{S:isoS,a:isoA,e:isoE,live:isoW===WM}},set isoS(v){isoS=v},earDist,tagZoom,isoLift,isoYaw};
 """
 
 

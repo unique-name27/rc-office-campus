@@ -187,7 +187,7 @@ const skMat=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opac
 const skMesh=new THREE.Mesh(skGeo,skMat);skMesh.frustumCulled=false;skMesh.renderOrder=1;fx.add(skMesh);
 let skHead=0,skDirty=false;const _c=new THREE.Color();
 function skidSeg(ax,az,ay,bx_,bz,by,col){
-  const dx=bx_-ax,dz=bz-az,l=Math.hypot(dx,dz)||1,px=-dz/l*.021,pz=dx/l*.021,o=skHead*12;
+  const dx=bx_-ax,dz=bz-az,l=Math.hypot(dx,dz)||1,hw=.021*CAR_S,px=-dz/l*hw,pz=dx/l*hw,o=skHead*12;
   skPos[o]=ax+px;skPos[o+1]=ay;skPos[o+2]=az+pz;skPos[o+3]=ax-px;skPos[o+4]=ay;skPos[o+5]=az-pz;skPos[o+6]=bx_+px;skPos[o+7]=by;skPos[o+8]=bz+pz;skPos[o+9]=bx_-px;skPos[o+10]=by;skPos[o+11]=bz-pz;
   _c.set(col);for(let k=0;k<12;k+=3){skCol[o+k]=_c.r;skCol[o+k+1]=_c.g;skCol[o+k+2]=_c.b}
   skHead=(skHead+1)%SKN;skDirty=true;

@@ -178,6 +178,11 @@ test('a hard landing tells FX (desk scatter) only for the player, with the landi
 });
 // c.sk is the skid-mark pair that syncCar writes into every frame (c.sk[k]=...); the skill code lives in c.skEv. When the skills
 // wrote "t1"/"j"/"w" into c.sk, every frame after the first turbo, double jump or woof threw in strict mode and the game froze.
+test('the RC car body radius matches its drawn size (CAR_S .85 in game-1b-avatars.js)', () => {
+  const W = world(), av = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'game-1b-avatars.js'), 'utf8');
+  const m = av.match(/const CAR_S=([0-9.]+);/); assert(m, 'CAR_S is declared');
+  near(W.AVP.car.r, .155 * +m[1], .001, 'r'); near(W.AVP.car.ax, .13 * +m[1], .001, 'ax');
+});
 test('skills name themselves in skEv and leave the skid-mark pair alone', () => {
   const pair = (c, what) => { assert(Array.isArray(c.sk) && c.sk.length === 2, what + ': c.sk is still the skid pair, got ' + JSON.stringify(c.sk)); c.sk[0] = null; c.sk[1] = [0, 0, 0] };
   const W = world(), car = rolling(W, 6);

@@ -10,6 +10,9 @@ const COATS={
   cat:[["#E08A3C","Orange tabby"],["#2A2724","Black"],["#F2EEE6","White"],["#9AA0A6","Gray"],["#C9B79A","Siamese"],["#7A5A3A","Brown"],["#5E6670","Blue"]]
 };
 const AV_KINDS=new Set(["car","dog","cat"]);
+// the RC car is drawn at CAR_S of its Blender size (about .26 m wide, .46 m long), so the office reads bigger around it.
+// Its body radius in AVP (game-3-play.js) and its wheel, skid and spark offsets in syncCar scale with it.
+const CAR_S=.85;
 const TABBY=new Set(["#E08A3C","#9AA0A6","#7A5A3A"]),SIAMESE="#C9B79A"; // coats that show stripes / dark points
 const LEGI={legFL:0,legFR:1,legBL:2,legBR:3};                           // the order animateAnimal expects
 
@@ -46,6 +49,7 @@ function makeAvatar(kind,paint){
   const D=avData(kind),car=kind==="car",g=new THREE.Group(),tilt=new THREE.Group();g.add(tilt);root.add(g);
   const v={g,tilt,kind,wheels:[],legs:car?null:[],head:null,tail:null,ap:null,cup:null,under:null,flame:null};
   const R=avRoles(kind,paint);
+  if(car)tilt.scale.setScalar(CAR_S);
   for(const P of D.parts){
     const pv=new THREE.Group();pv.position.copy(P.o);tilt.add(pv);let host=pv;
     if(P.n.startsWith("wheel")){const sp=new THREE.Group();pv.add(sp);host=sp;v.wheels.push({pv,sp,f:P.n[5]==="F"})}
@@ -67,10 +71,33 @@ function makeAvatar(kind,paint){
     for(const [x,y,z] of D.at.flame||[[-.05,.05,.28],[.05,.05,.28]]){const o=new THREE.ConeGeometry(.022,.13,10);o.rotateX(Math.PI/2);const mo=new THREE.Mesh(o,fmO);mo.position.set(x,y,z+.065);flame.add(mo);const i=new THREE.ConeGeometry(.011,.07,8);i.rotateX(Math.PI/2);const mi=new THREE.Mesh(i,fmI);mi.position.set(x,y,z+.035);flame.add(mi)}
   }
   // a soft contact shadow (underFx in game-3-play.js keeps it on the ground under a jump)
-  const big=car?[.38,.62]:kind==="dog"?[.36,.56]:[.28,.44];
+  const big=car?[.38*CAR_S,.62*CAR_S]:kind==="dog"?[.36,.56]:[.28,.44];
   if(S.ao){const pg=new THREE.PlaneGeometry(big[0],big[1]);pg.rotateX(-Math.PI/2);v.under=new THREE.Mesh(pg,new THREE.MeshBasicMaterial({map:RADIAL,color:0x000000,transparent:true,opacity:.3,depthWrite:false,toneMapped:false}));v.under.position.y=.028;g.add(v.under)}
   return v;
 }
+// The 2.5D camera's x-ray: where something stands between the camera and your avatar (a desk over the RC car, a wall, a rack),
+// the hidden part shows as a fine hatch in its paint and a dark (on dark paint: a light) ink. Each opaque part gets a child mesh
+// with the same geometry and this material, drawn only where it is BEHIND what is already on screen (GreaterDepth), nudged
+// .06 m toward the camera so the floor under the wheels never counts. Draw order: the world (renderOrder under XR_ORDER), then
+// the hatch, then your avatar's own parts (XR_ORDER+1), so the hatch never covers the avatar itself. Your avatar only, shown only
+// in 2.5D (xrayShow in camFrame); dyn and noAO keep it out of the bake and the HD ambient occlusion.
+const XR_ORDER=900;
+function xrayAdd(v,paint){
+  if(!v||!v.tilt)return v;
+  // the paint's luminance straight from its sRGB hex (lum() reads a THREE.Color, already linear while Studio's color
+  // management is on, and would convert it twice): above .18 the dark ink has the better contrast
+  const n=parseInt(String(paint).replace("#",""),16)||0,lin=x=>(x/=255)<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4);
+  const Y=.2126*lin(n>>16&255)+.7152*lin(n>>8&255)+.0722*lin(n&255);
+  const m=new THREE.ShaderMaterial({
+    uniforms:{cA:{value:new THREE.Color(paint)},cB:{value:new THREE.Color(Y>.18?"#14161F":"#F4F1EA")},px:{value:3*Math.min(2,renderer.getPixelRatio())},bias:{value:.06}},
+    vertexShader:"uniform float bias;\nvoid main(){vec4 mv=modelViewMatrix*vec4(position,1.0);mv.xyz*=max(0.0,1.0-bias/max(length(mv.xyz),1e-3));gl_Position=projectionMatrix*mv;}",
+    fragmentShader:"uniform vec3 cA;uniform vec3 cB;uniform float px;\nvoid main(){gl_FragColor=vec4(mod(floor((gl_FragCoord.x+gl_FragCoord.y)/px),2.0)<.5?cA:cB,1.0);\n#include <colorspace_fragment>\n}",
+    depthFunc:THREE.GreaterDepth,depthWrite:false,toneMapped:false,fog:false});
+  const list=[];v.tilt.traverse(o=>{if(o.isMesh&&o.material&&o.material.visible!==false&&!o.material.transparent)list.push(o)});
+  v.xray=list.map(o=>{o.renderOrder=XR_ORDER+1;const s=new THREE.Mesh(o.geometry,m);s.renderOrder=XR_ORDER;s.visible=false;s.castShadow=s.receiveShadow=false;s.frustumCulled=o.frustumCulled;s.userData.dyn=s.userData.noAO=true;s.userData.xray=true;o.add(s);return s});
+  v.xrayMat=m;v.xrayOn=false;return v;
+}
+function xrayShow(v,on){if(!v||!v.xray||v.xrayOn===on)return;v.xrayOn=on;for(const s of v.xray)s.visible=on}
 // trot cycle, tail wag, head bob; legs tuck while airborne
 function animateAnimal(c,v,dt){
   const sp=Math.hypot(c.vx,c.vz),dog=v.kind==="dog";

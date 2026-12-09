@@ -44,7 +44,7 @@ Files (all under `src/`):
 * **Yaw / facing `a`** (radians), same as the game's car heading: forward vector = (-sin a, -cos a).
   a=0 faces north (-z), a=π faces south (+z), a=π/2 faces west (-x), a=-π/2 faces east (+x).
 * Floor keys: `"B1-3"` = building `B1`, floor 3. The outdoor world's key is `"campus"`.
-* Heights: floor-to-ceiling interior walls are 3.0 m. Car is ~0.5 m long, 0.25 m wide, drives UNDER desks (desk top at 0.75 m).
+* Heights: floor-to-ceiling interior walls are 3.0 m. Car is ~0.46 m long, 0.26 m wide (drawn at CAR_S .85 of its Blender size; body radius .132), drives UNDER desks (desk top at 0.75 m).
 
 ## 1. Layout spec  (authored data; stored in db doc `floors/<key>`; produced by CAMPUS.demo() or the EDITOR)
 ```js
@@ -228,8 +228,22 @@ height (the trailing camera: to the pose's height, no higher), at least .5 above
 target inside a building's door recess: the camera goes up over you; up in a crown: it stays under it. It runs on the pose
 (drivePose, which also aims less far ahead when pulled in), on the trailing camera each frame, and on a swoop into driving once it
 is down at driving height. Drive it while already driving cuts straight to the start (no glide across the floor).
-Cameras: `camMode` "third" (behind and above) or "top" (north-up), V toggles, kept in localStorage `rc-cam`; both read the keys
-the same way (forward = the way you face). Walking was removed: there is no walk mode and no first-person camera.
+Cameras: `camMode` "third" (behind and above), "iso" (2.5D) or "top" (north-up); V cycles third -> 2.5D -> top-down (CAMNEXT),
+kept in localStorage `rc-cam` (default 3rd person); all three read the keys the same way (forward = the way you face). Walking was
+removed: there is no walk mode and no first-person camera.
+2.5D (`ISO`, game-3-play.js): a 26 degree lens 55 degrees up and far back (isoD: `isoS`, 8 m by default, of floor across the
+screen's short side; 1.5x outside; .8x on a phone on its side; the aspect floored at .7; wheel or pinch zoom 4.5-18 m). The view
+faces one of the plan's four directions (`isoYaw`): it turns a quarter (gliding, 2.4/s) once your heading is more than 60 degrees
+off it, never by itself with reduced motion. Where something stands between your avatar (.75 of BODY_H) and the camera, the view
+tips up (`isoLift`: the lowest of 7 steps to 85 degrees that is clear; up at 6/s, back at 1.2/s). It counts camOccList's walls
+(not glass: kind "g"), solid rooms, items and buildings 2 m or taller, not raised ones, poles or thin trunks; standing inside a
+footprint counts only in a building's door recess (as camGuard). Lower things (a desk over the RC car, a 1.3 m partition) are left
+to the x-ray hatch: `xrayAdd` (game-1b-avatars.js) gives each opaque part of YOUR avatar a child mesh drawn with GreaterDepth (only
+where it is hidden), .06 m toward the camera, in a hatch of its paint and an ink (light on dark paint), shown only in 2.5D
+(`xrayShow` in camFrame). Draw order contract: world meshes stay under renderOrder XR_ORDER (900); the hatch is 900, your
+avatar's parts 901. The 2.5D state (`isoW`, the model it belongs to) starts over on every swoop, world change, camera switch and
+cut. Sounds use `earDist` (from just above your avatar in 2.5D, not the far camera); tags and pops multiply their distance by
+`tagZoom` (1 at 42 degrees and wider); the sun's shadow fit uses `isoFit` instead of the camera distance.
 Directions map keys: G opens the map from 3D and goes back; on the map / search, [ ] the route's floors, + − 0 zoom, X clear, Esc
 closes a list or the place card (and the map, when it was opened from 3D). The page opens on a first screen (`#first`, `openPick` / `pickStart` in
 game-4-ui.js) with two buttons, Drive (`introDrive`) and Map (`openMap({home:true})`); the 3D world waits paused under it, like under

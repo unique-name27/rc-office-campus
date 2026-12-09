@@ -190,7 +190,7 @@ const PHYS=(()=>{
   // a soft thud when a prop is hit hard or lands hard; never more than one every 90 ms
   function thud(p,dv,now){
     if(now-lastThud<90||now-p.tt<220)return;
-    const att=clamp(1-camera.position.distanceTo(_P.set(p.x,p.y,p.z))/14,0,1);if(att<.05)return;
+    const att=clamp(1-earDist(_P.set(p.x,p.y,p.z))/14,0,1);if(att<.05)return;
     lastThud=p.tt=now;const s=Math.min(6,dv)*.55*att;
     if(p.kind==="bottle"||p.kind==="bin")SFX.land(s*1.1);else SFX.bump(p.kind==="ream"?s*.6:s);
   }

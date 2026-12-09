@@ -14,7 +14,8 @@ function spawn(c,x,z,h){c.x=x;c.z=z;c.h=c.camH=h;c.vx=c.vz=c.vF=c.vy=c.lat=0;c.h
   c.driftT=0;c.driftTier=0;c.driftCd=0;c.turboT=0;c.turboPend=0;c.boostLock=false;c.jumpBuf=0;c.jumpCd=0;c.airJumps=0;c.bonk=false;c.flipT=0;c.woofReq=false;c.woofCd=0;c.woofT=0;c.squash=0;c.airT=0}
 const G=12,IDLE={thr:0,steer:0,boost:false,drift:false,park:true};
 // handling per avatar: top speed, boost speed, acceleration, turn rate, side grip, reverse speed, jump speed (m/s), body radius
-const AVP={car:{max:7.2,bmax:11.5,acc:11,bacc:20,turn:3.3,grip:13,rev:3.2,jump:3.4,drift:true,r:.155,ax:.13},
+// (the car's r and ax are .155 and .13 times CAR_S, .85: game-1b-avatars.js draws it at that size)
+const AVP={car:{max:7.2,bmax:11.5,acc:11,bacc:20,turn:3.3,grip:13,rev:3.2,jump:3.4,drift:true,r:.132,ax:.11},
   dog:{max:6.2,bmax:9.2,acc:15,bacc:22,turn:4.4,grip:22,rev:2.2,jump:3.8,drift:false,r:.15,ax:.12},
   cat:{max:6.6,bmax:9.8,acc:17,bacc:24,turn:5,grip:24,rev:2.4,jump:5,drift:false,r:.12,ax:.1}};
 // how tall each avatar is (for ceilings: the underside of a desk, table, parked car or bench above you)
@@ -193,7 +194,7 @@ function skillFx(c,ev,vol,tier){
   else if(ev==="woof"){SFX.woof(vol);c.woofT=.35;c.squash=Math.max(c.squash,.3);ringPuff(c.x,y+.05,c.z,10,"#FFFFFF",3);if(c===me)shake=Math.max(shake,.2)}
   else if(ev==="turbo"){
     SFX.turbo(tier,vol);const fx_=-Math.sin(c.h),fz_=-Math.cos(c.h),col=tier===2?"#FFA43C":"#5BC0FF";
-    for(let k=0;k<(tier===2?18:10);k++)spark(c.x-fx_*.25,y+.05,c.z-fz_*.25,col,tier===2?2.8:2.2);
+    for(let k=0;k<(tier===2?18:10);k++)spark(c.x-fx_*.25*CAR_S,y+.05,c.z-fz_*.25*CAR_S,col,tier===2?2.8:2.2);
     if(tier===2)pop(c.x,y+.42,c.z,"TURBO!",col);
   }
 }
@@ -220,19 +221,19 @@ function syncCar(c,dt,remote){
   c.squash=Math.max(0,c.squash-dt*4);
   v.tilt.rotation.set(c.pitch,0,c.roll);v.tilt.position.y=-c.squash*.025;
   if(v.legs){animateAnimal(c,v,dt);skillPose(c,v,dt);underFx(c,v,remote);v.cup.visible=!!c.cup;return}
-  v.wheels.forEach(w=>{w.sp.rotation.x-=c.vF/.055*dt;if(w.f)w.pv.rotation.y=c.drift?-c.driftDir*.32:c.steer*.42});
+  v.wheels.forEach(w=>{w.sp.rotation.x-=c.vF/(.055*CAR_S)*dt;if(w.f)w.pv.rotation.y=c.drift?-c.driftDir*.32:c.steer*.42});
   v.ap.rotation.z=Math.sin(T*9)*.05*Math.min(1,sp/3)-c.steer*.06;v.ap.rotation.x=clamp(c.thr*-.12,-.2,.2);
   underFx(c,v,remote);
   const flame=c.boosting||c.turboT>0;v.flame.visible=flame;if(flame){const f=(c.turboT>0?1.1:.8)+Math.random()*.5;v.flame.scale.set(1,1,f)}
   v.cup.visible=!!c.cup;
   const skid=!c.air&&(c.drift||Math.abs(c.lat)>1.8||(c.thr<0&&c.vF>3));
-  [-.128,.128].forEach((lx,k)=>{
-    const [wx,wz]=wheelPos(c,lx,.14);
+  [-.128*CAR_S,.128*CAR_S].forEach((lx,k)=>{
+    const [wx,wz]=wheelPos(c,lx,.14*CAR_S);
     if(skid){const y=groundY(wx,wz)+.005,l=c.sk[k];if(l&&Math.hypot(wx-l[0],wz-l[1])>.05){skidSeg(l[0],l[1],l[2],wx,wz,y,S.skid[0]);c.sk[k]=[wx,wz,y]}else if(!l)c.sk[k]=[wx,wz,y];if(Math.random()<dt*14)puff(wx,.04,wz,smokeCol(c))}
     else c.sk[k]=null;
   });
   // drift charge sparks: blue once a turbo is earned, orange just before the big one fires
-  if(c.drift&&c.driftTier>0&&Math.random()<dt*(c.driftT>1.1?32:20)){const [wx,wz]=wheelPos(c,c.driftDir*.13,.14);spark(wx,c.y+.03,wz,c.driftT>1.1?"#FFA43C":"#5BC0FF",.8)}
+  if(c.drift&&c.driftTier>0&&Math.random()<dt*(c.driftT>1.1?32:20)){const [wx,wz]=wheelPos(c,c.driftDir*.13*CAR_S,.14*CAR_S);spark(wx,c.y+.03,wz,c.driftT>1.1?"#FFA43C":"#5BC0FF",.8)}
 }
 // the contact blob (on a baked world the avatar's only shadow) stays on the ground under a jump, fainter the higher you are:
 // it shows where you'll land. Remote players have no gPrev of their own, so theirs is looked up.
@@ -244,7 +245,7 @@ function skillPose(c,v,dt){
   if(c.woofT>0){c.woofT=Math.max(0,c.woofT-dt);const k=1-c.woofT/.35,th=.35*Math.sin(Math.PI*k),zb=.15;v.tilt.rotation.x+=th;v.tilt.position.y+=zb*Math.sin(th);v.tilt.position.z+=zb*(1-Math.cos(th))}
 }
 function buildCars(){
-  me.vis=makeAvatar(me.kind,me.paint);bot.vis=makeAvatar("car",bot.paint);
+  me.vis=xrayAdd(makeAvatar(me.kind,me.paint),me.paint);bot.vis=makeAvatar("car",bot.paint);
   for(const r of remotes.values())r.car.vis=null;
 }
 
@@ -266,8 +267,9 @@ function computeBotPath(){
 
 /* ---------- camera + modes ---------- */
 // mode: "overview" (looking over the floor or campus) or "drive" (playing as your car, dog or cat)
-// camMode: "third" (up behind you) or "top" (top-down, north up); the choice is kept for next time
-let mode="overview",camMode=store.get("rc-cam")==="top"?"top":"third",fly=null,camYawOff=0,camDrag=false,topH=6.5,trans=false;
+// camMode: "third" (up behind you), "iso" (2.5D: high up and far back, a narrow lens, turning a quarter at a time) or "top"
+// (top-down, north up); the choice is kept for next time
+let mode="overview",camMode=(c=>c==="top"||c==="iso"?c:"third")(store.get("rc-cam")),fly=null,camYawOff=0,camDrag=false,topH=6.5,trans=false;
 const camPos=new V3(),camLook=new V3(),_PP=new V3(),_LL=new V3();
 const portrait=()=>innerWidth<innerHeight;
 const ov={a:portrait()?Math.PI/2+.25:.45,e:.95,zoom:1,tx:0,tz:1,lastUser:-1e9};
@@ -308,7 +310,7 @@ function camOccList(){
     }
     return camOcc;
   }
-  for(const w of WM.walls||[]){const dx=w.x2-w.x1,dz=w.z2-w.z1,l=Math.hypot(dx,dz);if(l>=.05)box((w.x1+w.x2)/2,(w.z1+w.z2)/2,Math.atan2(-dz,dx),l/2,Math.max(.03,(w.t>0?w.t:.1)/2),w.h>0?w.h:H)}
+  for(const w of WM.walls||[]){const dx=w.x2-w.x1,dz=w.z2-w.z1,l=Math.hypot(dx,dz);if(l>=.05)box((w.x1+w.x2)/2,(w.z1+w.z2)/2,Math.atan2(-dz,dx),l/2,Math.max(.03,(w.t>0?w.t:.1)/2),w.h>0?w.h:H,0,w.kind==="glass"?"g":"")}
   for(const r of WM.rooms||[])if(r.solid&&r.type!=="open")box(r.x,r.z,0,r.w/2,r.d/2,H);
   for(const it of WM.items||[]){if(it.t==="shelf"||it.t==="booth")continue; // (a booth stands inside its solid phone room)
     const y=+it.y||0,top=y+(+it.h||0);if(top>=1.5)box(it.x,it.z,it.a||0,(+it.w||0)/2,(+it.d||0)/2,top,y>.3?y:0)}
@@ -382,6 +384,7 @@ function camGuard(tx,ty,tz,P,liftY){
   P.x=x;P.z=z;P.y=y;
 }
 function drivePose(c,P,L){
+  if(camMode==="iso"){const ok=isoW===WM,a=(ok?isoA:isoYaw(c.h,c.h,isoTurn()))+camYawOff,D=isoD(),ld=ISO.lead*isoSpan();isoPose(c,a,ok?isoE:isoNeed(c,a,D,ld),D,ld,P,L);return}
   const h=c.camH+camYawOff,fx_=-Math.sin(h),fz_=-Math.cos(h);
   if(camMode==="top"){const lx=c.x+c.vx*.3,lz=c.z+c.vz*.3;L.set(lx,c.y*.3,lz);P.set(lx,topH,lz+topH*.03);return}
   // 3rd person: up behind you, looking a little ahead; indoors under the ceiling and inside the floor (as the follow clamps it, so
@@ -392,9 +395,54 @@ function drivePose(c,P,L){
   // pulled in toward you by a wall, it looks less far ahead, so you stay in view instead of at the bottom edge
   const q=Math.min(1,Math.hypot(P.x-c.x,P.z-c.z)/Math.max(.01,Math.hypot(px-c.x,pz-c.z))),ah=.4+.8*q;L.set(c.x+fx_*ah,c.y,c.z+fz_*ah);
 }
-function fovFor(m){if(m==="overview")return camera.aspect<1?50:42;return camMode==="top"?50:55}
+/* ---------- 2.5D: high up and far back with a narrow lens, so the floor reads like a model on a table ---------- */
+// The view faces one of the plan's four directions: the one nearest the way you drive. It turns a quarter (gliding, about 1 s)
+// only once you have turned more than 60 degrees away from it (never by itself with reduced motion), so forward stays within
+// 60 degrees of screen-up and steering stays the way you face. isoS is the floor shown across the screen's short side (m;
+// wheel or pinch). Where a wall, a solid room, a rack 2 m or taller or a building stands between you and the camera, the view
+// tips up just enough to see over it (quickly), and settles back once you're clear (slowly). Anything lower (a desk over the
+// RC car, a cubicle partition) is left to the x-ray hatch (xrayAdd).
+const ISO={e:.96,eMax:1.48,fov:26,s:8,sMin:4.5,sMax:18,turn:Math.PI/3,pad:.1,lead:.08,minTop:2},QTR=Math.PI/2;
+let isoS=ISO.s,isoA=0,isoE=ISO.e,isoW=null; // isoW: the model isoA and isoE belong to (null: start over at once)
+const isoTurn=()=>REDUCED?Math.PI+.1:ISO.turn;
+// the quarter the view faces: it stays at cur's quarter until h is more than turn away from it, then takes h's
+function isoYaw(cur,h,turn){const q=Math.round(cur/QTR)*QTR;return Math.abs(angDiff(q,h))>turn?Math.round(h/QTR)*QTR:q}
+// is the line from (tx,ty,tz) to the camera at (px,py,pz) clear of the 2.5D obstacles (camOccList: walls not glass, solid rooms,
+// tall furniture, buildings; not raised ones, poles, thin trunks or anything under minTop)? Like camGuard, standing inside a
+// footprint counts only in a building's door recess.
+function isoClear(O,tx,ty,tz,px,py,pz){
+  const vx=px-tx,vy=py-ty,vz=pz-tz,bx0=Math.min(tx,px)-.4,bx1=Math.max(tx,px)+.4,bz0=Math.min(tz,pz)-.4,bz1=Math.max(tz,pz)+.4;
+  for(let i=0;i<O.length;i++){const o=O[i];
+    if(o.bot>0||o.kind==="p"||o.kind==="g"||o.top<ISO.minTop||(o.rad&&o.rad<.5)||o.x+o.r<bx0||o.x-o.r>bx1||o.z+o.r<bz0||o.z-o.r>bz1)continue;
+    const ax=tx-o.x,az=tz-o.z;
+    if(!camSeg(o,ax*o.c-az*o.s,ax*o.s+az*o.c,vx*o.c-vz*o.s,vx*o.s+vz*o.c,0))continue;
+    if(SL0===0){if(o.kind==="b"&&ty<o.top)return false;continue}
+    if(ty+vy*SL0<o.top+ISO.pad)return false}
+  return true;
+}
+// the lowest of 7 elevations from ISO.e to ISO.eMax that sees (tx,ty,tz) from a camera D from the look point (lx,ly,lz), on the
+// side the view's yaw a puts it
+function isoLift(O,tx,ty,tz,lx,ly,lz,a,D){const sa=Math.sin(a),ca=Math.cos(a);for(let k=0;k<=6;k++){const e=ISO.e+(ISO.eMax-ISO.e)*k/6,h=D*Math.cos(e);if(isoClear(O,tx,ty,tz,lx+sa*h,ly+D*Math.sin(e),lz+ca*h))return e}return ISO.eMax}
+// the camera P and its look point L: L a little ahead of c (ld), P D from it, up at e, behind along the view's yaw a
+function isoPose(c,a,e,D,ld,P,L){const fx=-Math.sin(a),fz=-Math.cos(a),h=D*Math.cos(e);L.set(c.x+fx*ld,c.y*.3,c.z+fz*ld);P.set(L.x-fx*h,L.y+D*Math.sin(e),L.z-fz*h)}
+// the floor across the short side (wider outside; a phone on its side shows a little less, so you stay big enough)
+function isoSpan(){return isoS*(WKIND==="campus"?1.5:1)*(innerHeight<=520&&innerWidth>innerHeight?.8:1)}
+const isoNarrow=()=>Math.max(.7,Math.min(1,camera.aspect||1));
+function isoD(){return isoSpan()/(2*Math.tan(ISO.fov*Math.PI/360)*isoNarrow())}
+// how much floor the sun's shadow has to cover around the look point (camFrame's shadow fit keys off camera distance otherwise)
+function isoFit(){return .6*isoSpan()/isoNarrow()*Math.max(camera.aspect||1,1.2)}
+function isoNeed(c,a,D,ld){return isoLift(camOccList(),c.x,c.y+(BODY_H[c.kind]||.2)*.75,c.z,c.x-Math.sin(a)*ld,c.y*.3,c.z-Math.cos(a)*ld,a,D)}
+function isoStep(dt){
+  const D=isoD(),ld=ISO.lead*isoSpan(),turn=isoTurn();
+  if(isoW!==WM){isoA=isoYaw(me.h,me.h,turn);isoE=isoNeed(me,isoA+camYawOff,D,ld);isoW=WM;return}
+  isoA+=angDiff(isoA,isoYaw(isoA,me.h,turn))*Math.min(1,dt*2.4);
+  const need=isoNeed(me,isoA+camYawOff,D,ld);isoE+=(need-isoE)*Math.min(1,dt*(need>isoE?6:1.2));
+}
+// how far a sound at p is from your ears: in 2.5D the camera hangs 15-40 m up, so you hear from just above your avatar
+function earDist(p){return mode==="drive"&&camMode==="iso"&&!fly?Math.hypot(p.x-me.x,p.y-me.y,p.z-me.z)+5:camera.position.distanceTo(p)}
+function fovFor(m){if(m==="overview")return camera.aspect<1?50:42;return camMode==="top"?50:camMode==="iso"?ISO.fov:55}
 function poseFor(m,P,L){if(m==="overview")ovPose(P,L);else drivePose(me,P,L)}
-const CAMNAMES={third:"3rd person",top:"Top-down"};
+const CAMNAMES={third:"3rd person",iso:"2.5D",top:"Top-down"},CAMNEXT={third:"iso",iso:"top",top:"third"};
 const camName=m=>CAMNAMES[m]||CAMNAMES.third;
 function setMode(m){
   const was=mode;mode=m;document.body.dataset.mode=m;
@@ -437,11 +485,12 @@ function makeRoomFor(kind){
 function stopKeys(){for(const k in keys)keys[k]=false;tc.gas=tc.brake=tc.boost=tc.drift=tc.jump=false;tc.joy=false;tc.jx=0;setKnob(0,0)}
 let shadowHS=0,camHintShown=false,vShift=0,vShiftY=0;
 function camFrame(dt,now){
+  if(fly||mode!=="drive")isoW=null; // (the 2.5D view starts over from your heading when you next drive)
   if(fly){
     fly.t+=dt/fly.dur;const t=Math.min(1,fly.t),e=easeIO(t);poseFor(fly.to,_PP,_LL);
     const p0=fly.p0,dy=_PP.y-p0.y,ey=dy<-4?Math.pow(t,2.1):dy>4?1-Math.pow(1-t,2.1):e;
     camPos.set(lerp(p0.x,_PP.x,e),lerp(p0.y,_PP.y,ey),lerp(p0.z,_PP.z,e));
-    if(fly.to==="drive"&&camMode!=="top"&&camPos.y<_PP.y+1)camGuard(me.x,me.y+.3,me.z,camPos,_PP.y); // (down at driving height, the end of a swoop in stays in front of walls too)
+    if(fly.to==="drive"&&camMode==="third"&&camPos.y<_PP.y+1)camGuard(me.x,me.y+.3,me.z,camPos,_PP.y); // (down at driving height, the end of a swoop in stays in front of walls too)
     camLook.lerpVectors(fly.l0,_LL,easeIO(Math.min(1,t*1.15)));
     camera.fov=lerp(fly.f0,fovFor(fly.to),e);
     if(t>=1){fly=null;document.body.dataset.fly="0";if(mode==="drive"&&!camHintShown){camHintShown=true;toast(document.body.classList.contains("touch")?"Steer with the stick, press Go to drive. "+SKILL_TOUCH[me.kind]:me.kind==="car"?"W A S D to drive · hold Space through a turn for a turbo · Shift boost · J jump":me.kind==="dog"?"W A S D to run · Space jump · Shift sprint · H big woof pushes chairs":"W A S D to run · Space jump, again (or keep holding) to double jump · Shift sprint")}}
@@ -451,12 +500,13 @@ function camFrame(dt,now){
   }else{
     me.camH+=angDiff(me.camH,me.h)*Math.min(1,dt*(me.drift?3:5.5));
     if(!camDrag)camYawOff*=Math.exp(-dt*2.5);
-    drivePose(me,_PP,_LL);const k=1-Math.exp(-dt*(camMode==="top"?7:5));
+    if(camMode==="iso")isoStep(dt);
+    drivePose(me,_PP,_LL);const k=1-Math.exp(-dt*(camMode==="third"?5:7));
     camPos.lerp(_PP,k);camLook.lerp(_LL,k);
-    if(camMode!=="top"&&WKIND==="floor"){camPos.x=clamp(camPos.x,-PW/2+.4,PW/2-.4);camPos.z=clamp(camPos.z,-PD/2+.4,PD/2-.4)}camPos.y=Math.max(.08,camPos.y);
-    if(WKIND==="floor"&&camMode!=="top")camPos.y=Math.min(camPos.y,H-.15);
-    if(camMode!=="top")camGuard(me.x,me.y+.3,me.z,camPos,_PP.y); // the camera on its way (it trails the pose) never ends up in or behind a wall; pulled in, it rises back to the pose's height, no higher
-    const ft=fovFor("drive")+((me.boosting||me.turboT>0)&&camMode!=="top"&&!REDUCED?10:0);camera.fov+=(ft-camera.fov)*Math.min(1,dt*4);
+    if(camMode==="third"&&WKIND==="floor"){camPos.x=clamp(camPos.x,-PW/2+.4,PW/2-.4);camPos.z=clamp(camPos.z,-PD/2+.4,PD/2-.4)}camPos.y=Math.max(.08,camPos.y);
+    if(WKIND==="floor"&&camMode==="third")camPos.y=Math.min(camPos.y,H-.15);
+    if(camMode==="third")camGuard(me.x,me.y+.3,me.z,camPos,_PP.y); // the camera on its way (it trails the pose) never ends up in or behind a wall; pulled in, it rises back to the pose's height, no higher
+    const ft=fovFor("drive")+((me.boosting||me.turboT>0)&&camMode==="third"&&!REDUCED?10:0);camera.fov+=(ft-camera.fov)*Math.min(1,dt*4);
   }
   camera.position.copy(camPos);
   if(shake>0&&!REDUCED){camera.position.x+=(Math.random()-.5)*shake*.06;camera.position.y+=(Math.random()-.5)*shake*.04;camera.position.z+=(Math.random()-.5)*shake*.06}
@@ -471,12 +521,13 @@ function camFrame(dt,now){
   if(Math.abs(vShift)>.5||Math.abs(vShiftY)>.5)camera.setViewOffset(vw,innerHeight,-vShift,vShiftY,vw,innerHeight);else if(camera.view&&camera.view.enabled)camera.clearViewOffset();
   camera.near=clamp(camPos.y*.015,.02,.8);camera.far=WKIND==="campus"?900:400;camera.updateProjectionMatrix();
   if(sun){
-    const dist=camPos.distanceTo(camLook),hs=dist<3?9:dist<10?16:dist<24?28:dist<60?50:Math.min(140,Math.max(PW,PD)*.62);
+    const dist=mode==="drive"&&camMode==="iso"&&!fly?isoFit():camPos.distanceTo(camLook),hs=dist<3?9:dist<10?16:dist<24?28:dist<60?50:Math.min(140,Math.max(PW,PD)*.62);
     const sc=sun.shadow.camera;if(hs!==shadowHS){shadowHS=hs;sc.left=-hs;sc.right=hs;sc.top=hs;sc.bottom=-hs;sc.near=1;sc.far=hs*4+60;sc.updateProjectionMatrix()}
     const tex=2*hs/(sun.shadow.mapSize.x||SM),tx_=Math.round(camLook.x/tex)*tex,tz_=Math.round(camLook.z/tex)*tex,sd=hs*1.6+30; // whole texels: no shimmer
     sun.target.position.set(tx_,0,tz_);sun.position.set(tx_+sunDir.x*sd,sunDir.y*sd,tz_+sunDir.z*sd);
   }
   if(scene.fog){const big=WKIND==="campus",off=camPos.distanceTo(camLook)*.8;scene.fog.near=S.fog[0]*(big?2.2:1)+off;scene.fog.far=S.fog[1]*(big?2.6:1)+off}
+  xrayShow(me.vis,mode==="drive"&&camMode==="iso"); // (the 2.5D camera's hatch over the hidden parts of your avatar)
 }
 
 /* ---------- worlds: entering a floor or the outside ---------- */
