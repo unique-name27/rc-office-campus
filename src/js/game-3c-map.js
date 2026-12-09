@@ -461,7 +461,7 @@ function mapGo(){
   if(l0.w!==WKEY){goWorld(l0.w,{mode:m,at:{x:p0[0],z:p0[1],a:a0}}).then(ok=>{if(ok){syncLeg();routeVisuals();hint()}});return}
   spawnNear(p0[0],p0[1],a0);
   // already driving (the map covered the 3D): cut straight to the car at the start, rather than gliding across the floor through walls
-  if(mode===m){me.camH=me.h;camYawOff=0;isoW=null;fly=null;document.body.dataset.fly="0";poseFor(m,camPos,camLook);camera.fov=fovFor(m);stopKeys()}else flyTo(m,1.6);
+  if(mode===m){me.camH=me.h;camYawOff=0;fly=null;document.body.dataset.fly="0";poseFor(m,camPos,camLook);camera.fov=fovFor(m);stopKeys()}else flyTo(m,1.6);
   syncLeg();routeVisuals();hint();
 }
 // See it in 3D: the route view, on the part of the way on screen here

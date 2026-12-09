@@ -52,11 +52,9 @@ addEventListener("keydown",e=>{
 addEventListener("keyup",e=>{keys[e.code]=false;if(e.key==="Meta")stopKeys();if(mode==="drive"&&e.code==="Space")e.preventDefault()});
 addEventListener("blur",()=>stopKeys());
 // the camera button: names the view you're in, and (for screen readers and the tooltip) the one V switches to
-function camBtn(){const nx=CAMNEXT[camMode]||"third",b=$("bCam");b.innerHTML=camName(camMode)+' <kbd>V</kbd>';b.setAttribute("aria-label",`Camera: ${camName(camMode)}. Switch to ${camName(nx)}`);b.title=`Switch to ${camName(nx)} (V)`}
-function cycleCam(){setCam(CAMNEXT[camMode]||"third")}
-function setCam(m){camMode=CAMNEXT[m]?m:"third";store.set("rc-cam",camMode);camBtn();camYawOff=0;isoW=null;
-  const zoom=document.body.classList.contains("touch")?"pinch to zoom":"scroll to zoom";
-  toast(camMode==="top"?"Top-down: forward is the way you're facing":camMode==="iso"?"2.5D: forward is the way you're facing · "+zoom:"3rd person")}
+function camBtn(){const nx=camMode==="top"?"third":"top",b=$("bCam");b.innerHTML=camName(camMode)+' <kbd>V</kbd>';b.setAttribute("aria-label",`Camera: ${camName(camMode)}. Switch to ${camName(nx)}`);b.title=`Switch to ${camName(nx)} (V)`}
+function cycleCam(){setCam(camMode==="top"?"third":"top")}
+function setCam(m){camMode=m==="top"?"top":"third";store.set("rc-cam",camMode);camBtn();camYawOff=0;toast(camMode==="top"?"Top-down: forward is the way you're facing":"3rd person")}
 // canvas pointer: overview orbit/zoom + picking, drive look-around
 const ptrs=new Map();let pinch=0;
 const pickRay=new THREE.Raycaster(),_ndc=new THREE.Vector2();
@@ -92,9 +90,7 @@ cv.addEventListener("pointermove",e=>{
     if(ptrs.size>=2){const a=[...ptrs.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(pinch)ov.zoom=clamp(ov.zoom*pinch/d,.1,1.8);pinch=d;ovPan(dx/2,dy/2)}
     else if(o.pan)ovPan(dx,dy);
     else{ov.a-=dx*.005;ov.e=clamp(ov.e+dy*.004,.3,1.45)}
-  }else if(mode==="drive"){
-    if(camMode==="iso"&&ptrs.size>=2){const a=[...ptrs.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(pinch&&d>0)isoS=clamp(isoS*pinch/d,ISO.sMin,ISO.sMax);pinch=d;return}
-    if(camMode==="top")return;camYawOff=clamp(camYawOff-dx*.006,-3,3);camDrag=true}
+  }else if(mode==="drive"){if(camMode==="top")return;camYawOff=clamp(camYawOff-dx*.006,-3,3);camDrag=true}
 });
 function ptrUp(e){
   const o=ptrs.get(e.pointerId);
@@ -116,7 +112,7 @@ function ovPan(dx,dy){
   const mpp=2*camPos.distanceTo(camLook)*Math.tan(camera.fov*Math.PI/360)/Math.max(1,innerHeight),fy=mpp/Math.max(.35,Math.sin(ov.e)),s=Math.sin(ov.a),c=Math.cos(ov.a);
   ov.tx=clamp(ov.tx-c*dx*mpp-s*dy*fy,-PW/2,PW/2);ov.tz=clamp(ov.tz+s*dx*mpp-c*dy*fy,-PD/2,PD/2);ov.lastUser=performance.now();
 }
-cv.addEventListener("wheel",e=>{e.preventDefault();if(mode==="overview"){ov.zoom=clamp(ov.zoom*Math.exp(e.deltaY*.0012),.1,1.8);ov.lastUser=performance.now()}else if(mode==="drive"&&camMode==="top"){topH=clamp(topH*Math.exp(e.deltaY*.0012),3.5,WKIND==="campus"?60:24)}else if(mode==="drive"&&camMode==="iso"){isoS=clamp(isoS*Math.exp(e.deltaY*.0012),ISO.sMin,ISO.sMax)}},{passive:false});
+cv.addEventListener("wheel",e=>{e.preventDefault();if(mode==="overview"){ov.zoom=clamp(ov.zoom*Math.exp(e.deltaY*.0012),.1,1.8);ov.lastUser=performance.now()}else if(mode==="drive"&&camMode==="top"){topH=clamp(topH*Math.exp(e.deltaY*.0012),3.5,WKIND==="campus"?60:24)}},{passive:false});
 // touch controls
 const joy=$("joy"),knob=$("knob");let joyId=null;
 function setKnob(x,y){knob.style.transform=`translate(${x*40}px,${y*40}px)`}
@@ -142,7 +138,7 @@ function styleUI(){
   cv.style.filter=S.glowCss||"";
 }
 const swatches=()=>me.kind==="car"?PAINTS:COATS[me.kind];
-function setPaint(p){paint=p;me.paint=p;store.set(me.kind==="car"?"rc-paint":"rc-coat-"+me.kind,p);if(root){dropVis(me.vis);me.vis=xrayAdd(makeAvatar(me.kind,p),p)}if(meTag){disposeSprite(meTag);meTag=tagSprite(myName||"You",p);tags.add(meTag)}
+function setPaint(p){paint=p;me.paint=p;store.set(me.kind==="car"?"rc-paint":"rc-coat-"+me.kind,p);if(root){dropVis(me.vis);me.vis=makeAvatar(me.kind,p)}if(meTag){disposeSprite(meTag);meTag=tagSprite(myName||"You",p);tags.add(meTag)}
   const b=$("paintB"),n=(swatches().find(x=>x[0]===p)||[0,""])[1];b.firstChild.style.background=p;b.title=`${me.kind==="car"?"Paint":"Coat"}: ${n}. Press for the next color`;b.setAttribute("aria-label",b.title)}
 // one swatch beside the car, dog and cat: each press is the next color
 $("paintB").onclick=()=>{const L=swatches(),i=L.findIndex(x=>x[0]===paint);setPaint(L[(i+1)%L.length][0])};
@@ -384,12 +380,12 @@ function labelsClear(){for(const i of liveLabels){const s=labelCache.get(i);if(s
 function updateLabels(){
   if(WKIND!=="floor"){if(liveLabels.size)labelsClear();return}
   let fxp,fzp,rng,max;
-  if(mode==="drive"&&!fly){fxp=me.x;fzp=me.z;rng=camMode==="top"?Math.min(9,topH*.9):camMode==="iso"?Math.min(9,isoSpan()*.75):5.5;max=camMode==="top"?44:26}else{rng=-1;max=0}
+  if(mode==="drive"&&!fly){fxp=me.x;fzp=me.z;rng=camMode==="top"?Math.min(9,topH*.9):5.5;max=camMode==="top"?44:26}else{rng=-1;max=0}
   const near=[],desks=WM.desks||[];if(rng>0)for(let i=0;i<desks.length;i++){const d=desks[i];if(d.person<0)continue;const dd=Math.abs(d.x-fxp)+Math.abs(d.z-fzp);if(dd<rng*1.42){const e=Math.hypot(d.x-fxp,d.z-fzp);if(e<rng)near.push([e,i])}}
   near.sort((a,b)=>a[0]-b[0]);const want=new Set(near.slice(0,max).map(a=>a[1]));if(target&&target.kind==="desk"&&target.w===WKEY&&target.di>=0&&mode!=="overview")want.add(target.di);
   for(const i of liveLabels)if(!want.has(i)){scene.remove(labelFor(i));liveLabels.delete(i)}
   for(const i of want)if(!liveLabels.has(i)&&WM.desks[i]&&WM.desks[i].person>=0){scene.add(labelFor(i));liveLabels.add(i)}
-  const sc=mode==="drive"&&camMode==="top"?clamp(topH/5,1,3.2):mode==="drive"&&camMode==="iso"?clamp(isoSpan()/5,1,3.2):1;
+  const sc=mode==="drive"&&camMode==="top"?clamp(topH/5,1,3.2):1;
   for(const i of liveLabels){const s=labelFor(i);s.scale.set(.26*sc*s.userData.ar,.26*sc,1)}
 }
 
@@ -400,12 +396,10 @@ function rebuildTags(){
   disposeSprite(meTag);disposeSprite(botTag);meTag=tagSprite(myName||"You",paint);botTag=tagSprite("Mailbot",bot.paint);tags.add(meTag);tags.add(botTag);
   for(const r of remotes.values()){disposeSprite(r.tag);r.tag=null}
 }
-// a tag or pop grows with distance to keep its size on screen; under a narrower lens than 42 degrees (2.5D's 26) it grows less
-function tagZoom(){return Math.min(1,Math.tan(camera.fov*Math.PI/360)/.3839)}
-function placeTag(s,x,y,z){if(!s)return;s.position.set(x,y,z);const d=camera.position.distanceTo(s.position)*tagZoom(),k=clamp(d/4.2,1,15)*s.userData.h;s.scale.set(k*s.userData.ar,k,1)}
+function placeTag(s,x,y,z){if(!s)return;s.position.set(x,y,z);const d=camera.position.distanceTo(s.position),k=clamp(d/4.2,1,15)*s.userData.h;s.scale.set(k*s.userData.ar,k,1)}
 const pops=[];
 function pop(x,y,z,txt,col){const s=spriteFrom(textCanvas([txt],{size:52,pad:14,stripe:col}),.12,true);s.position.set(x,y,z);tags.add(s);pops.push({s,t:0})}
-function popsFrame(dt){for(let i=pops.length-1;i>=0;i--){const p=pops[i];p.t+=dt;p.s.position.y+=dt*.5;const d=camera.position.distanceTo(p.s.position)*tagZoom(),k=clamp(d/3.2,1,26)*p.s.userData.h*(1+Math.min(1,p.t*6)*.3);p.s.scale.set(k*p.s.userData.ar,k,1);p.s.material.opacity=1-Math.max(0,(p.t-.5)/.4);if(p.t>.9){disposeSprite(p.s);pops.splice(i,1)}}}
+function popsFrame(dt){for(let i=pops.length-1;i>=0;i--){const p=pops[i];p.t+=dt;p.s.position.y+=dt*.5;const d=camera.position.distanceTo(p.s.position),k=clamp(d/3.2,1,26)*p.s.userData.h*(1+Math.min(1,p.t*6)*.3);p.s.scale.set(k*p.s.userData.ar,k,1);p.s.material.opacity=1-Math.max(0,(p.t-.5)/.4);if(p.t>.9){disposeSprite(p.s);pops.splice(i,1)}}}
 let hornCount=0,lastHonk=0;
 const HONK={car:["horn","HONK"],dog:["bark","WOOF"],cat:["meow","MEOW"]};
 function honk(){const n=performance.now();if(n-lastHonk<350)return;lastHonk=n;if(me.kind==="dog")me.woofReq=true;hornCount++;const h=HONK[me.kind]||HONK.car;SFX[h[0]](1);pop(me.x,me.y+.5+tagH(me.kind)-.36,me.z,h[1],paint)}
@@ -612,10 +606,10 @@ function syncPeers(peers){
     if(rc&&(!r.rc||r.rc.t0!==rc.t0)&&r.w===WKEY&&mode==="drive"&&!race&&!run&&Date.now()-rc.t0<2600&&rc.t0<Date.now()+1500){joinable={r,rc,until:performance.now()+3000};toast(`${r.name||"A coworker"} is racing to ${rc.n} · ${document.body.classList.contains("touch")?"tap Join race":"press Y to join"}`)}
     if(!!rc!==!!r.rc)rs=true;r.rc=rc;
     // presence is untrusted: at most one remote horn per 200 ms, and none queued up while hidden or in the editor
-    const hk=typeof pr.hk==="number"?pr.hk:0;if(r.hk!==undefined&&hk>r.hk&&r.has&&r.w===WKEY&&!edOpen&&!document.hidden&&now-(r.hkAt||0)>200){r.hkAt=now;const d=earDist(_P.set(r.car.x,r.car.y,r.car.z));const h=HONK[r.car.kind]||HONK.car;SFX[h[0]](clamp(1-d/30,.12,1));pop(r.car.x,r.car.y+.5,r.car.z,h[1],r.paint)}r.hk=hk;
+    const hk=typeof pr.hk==="number"?pr.hk:0;if(r.hk!==undefined&&hk>r.hk&&r.has&&r.w===WKEY&&!edOpen&&!document.hidden&&now-(r.hkAt||0)>200){r.hkAt=now;const d=camera.position.distanceTo(_P.set(r.car.x,r.car.y,r.car.z));const h=HONK[r.car.kind]||HONK.car;SFX[h[0]](clamp(1-d/30,.12,1));pop(r.car.x,r.car.y+.5,r.car.z,h[1],r.paint)}r.hk=hk;
     // their skills: a turbo, a woof (which also scatters the chairs here), a double jump
     const sx=typeof pr.sx==="number"?pr.sx:0,ev=pr.sk;
-    if(r.sx!==undefined&&sx>r.sx&&r.has&&r.w===WKEY&&r.m==="d"&&!edOpen&&!document.hidden&&r.car.vis){const d=earDist(_P.set(r.car.x,r.car.y,r.car.z)),vol=clamp(1-d/30,0,1),kd=r.car.kind;
+    if(r.sx!==undefined&&sx>r.sx&&r.has&&r.w===WKEY&&r.m==="d"&&!edOpen&&!document.hidden&&r.car.vis){const d=camera.position.distanceTo(_P.set(r.car.x,r.car.y,r.car.z)),vol=clamp(1-d/30,0,1),kd=r.car.kind;
       if(vol>.04){
         if((ev==="t1"||ev==="t2")&&kd==="car"&&now-(r.fxAt||0)>300){r.fxAt=now;skillFx(r.car,"turbo",vol,ev==="t2"?2:1)}
         else if(ev==="j"&&kd==="cat"&&now-(r.fxAt||0)>300){r.fxAt=now;skillFx(r.car,"jump2",vol)}
