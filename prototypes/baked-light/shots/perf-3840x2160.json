@@ -1,0 +1,132 @@
+{
+ "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4080 SUPER (0x00002702) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+ "size": "3840x2160",
+ "dpr": 1,
+ "sizes": {
+  "glb": 115260,
+  "lm-floor": 97236,
+  "lm-atlas": 222146
+ },
+ "runs": [
+  {
+   "view": "Overview",
+   "setup": "Realtime + post (game High: shadows, GTAO, bloom, MSAA 4)",
+   "gpuMedianMs": 7.56,
+   "gpuMeanMs": 7.099,
+   "wallMsPerFrame": 7.111,
+   "draws": 138,
+   "triangles": 133238,
+   "timer": true
+  },
+  {
+   "view": "Overview",
+   "setup": "Baked + post (bloom, MSAA 4)",
+   "gpuMedianMs": 3.284,
+   "gpuMeanMs": 3.969,
+   "wallMsPerFrame": 3.994,
+   "draws": 49,
+   "triangles": 33746,
+   "timer": true
+  },
+  {
+   "view": "Overview",
+   "setup": "Realtime, no post (game Low)",
+   "gpuMedianMs": 0.401,
+   "gpuMeanMs": 0.888,
+   "wallMsPerFrame": 0.895,
+   "draws": 61,
+   "triangles": 66900,
+   "timer": true
+  },
+  {
+   "view": "Overview",
+   "setup": "Baked, no post",
+   "gpuMedianMs": 0.284,
+   "gpuMeanMs": 0.626,
+   "wallMsPerFrame": 0.631,
+   "draws": 35,
+   "triangles": 33732,
+   "timer": true
+  },
+  {
+   "view": "Morning sun",
+   "setup": "Realtime + post (game High: shadows, GTAO, bloom, MSAA 4)",
+   "gpuMedianMs": 8.848,
+   "gpuMeanMs": 9.283,
+   "wallMsPerFrame": 9.306,
+   "draws": 102,
+   "triangles": 131838,
+   "timer": true
+  },
+  {
+   "view": "Morning sun",
+   "setup": "Baked + post (bloom, MSAA 4)",
+   "gpuMedianMs": 2.897,
+   "gpuMeanMs": 3.652,
+   "wallMsPerFrame": 3.675,
+   "draws": 33,
+   "triangles": 33096,
+   "timer": true
+  },
+  {
+   "view": "Morning sun",
+   "setup": "Realtime, no post (game Low)",
+   "gpuMedianMs": 0.395,
+   "gpuMeanMs": 0.865,
+   "wallMsPerFrame": 0.871,
+   "draws": 43,
+   "triangles": 66200,
+   "timer": true
+  },
+  {
+   "view": "Morning sun",
+   "setup": "Baked, no post",
+   "gpuMedianMs": 0.276,
+   "gpuMeanMs": 0.545,
+   "wallMsPerFrame": 0.553,
+   "draws": 19,
+   "triangles": 33082,
+   "timer": true
+  },
+  {
+   "view": "Car eye",
+   "setup": "Realtime + post (game High: shadows, GTAO, bloom, MSAA 4)",
+   "gpuMedianMs": 8.38,
+   "gpuMeanMs": 8.485,
+   "wallMsPerFrame": 8.509,
+   "draws": 118,
+   "triangles": 132738,
+   "timer": true
+  },
+  {
+   "view": "Car eye",
+   "setup": "Baked + post (bloom, MSAA 4)",
+   "gpuMedianMs": 2.882,
+   "gpuMeanMs": 3.618,
+   "wallMsPerFrame": 3.646,
+   "draws": 39,
+   "triangles": 33496,
+   "timer": true
+  },
+  {
+   "view": "Car eye",
+   "setup": "Realtime, no post (game Low)",
+   "gpuMedianMs": 0.428,
+   "gpuMeanMs": 0.907,
+   "wallMsPerFrame": 0.915,
+   "draws": 51,
+   "triangles": 66650,
+   "timer": true
+  },
+  {
+   "view": "Car eye",
+   "setup": "Baked, no post",
+   "gpuMedianMs": 0.253,
+   "gpuMeanMs": 0.538,
+   "wallMsPerFrame": 0.549,
+   "draws": 25,
+   "triangles": 33482,
+   "timer": true
+  }
+ ]
+}

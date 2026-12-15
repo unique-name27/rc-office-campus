@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Baked Light Test</title>
+<meta name="description" content="One floor of the RC office sample campus, lit two ways: light baked in Blender versus the game's realtime Studio lights.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* same look as prototypes/hd-floor: the 3D floor fills the window, one control card top-left, a quiet readout bottom-right */
+:root{
+  --ground:#E7E4DE; --card:rgba(250,249,246,.9); --card2:#FBFAF7; --ink:#1D2023; --muted:#5D636A; --line:rgba(29,32,35,.13);
+  --accent:#E4572E; --on-accent:#FFFFFF; --chip:#F0EEE9;
+  --display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif; --text:"Inter",ui-sans-serif,system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ground:#15171B;--card:rgba(24,26,31,.88);--card2:#1C1F25;--ink:#EEF0F3;--muted:#A3AAB3;--line:rgba(238,240,243,.14);--accent:#F06A43;--on-accent:#14161A;--chip:#262A31;color-scheme:dark}}
+:root[data-theme="dark"]{--ground:#15171B;--card:rgba(24,26,31,.88);--card2:#1C1F25;--ink:#EEF0F3;--muted:#A3AAB3;--line:rgba(238,240,243,.14);--accent:#F06A43;--on-accent:#14161A;--chip:#262A31;color-scheme:dark}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--ground);color:var(--ink);font:14px/1.45 var(--text);overflow:hidden}
+#stage{position:fixed;inset:0;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%;outline:none}
+.card{position:fixed;z-index:2;top:calc(12px + env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));width:min(360px,calc(100vw - 24px));box-sizing:border-box;
+  background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.kick{font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{margin:0;font:700 21px/1.15 var(--display);text-wrap:balance}
+.lede{margin:0;color:var(--muted);font-size:13px;max-width:60ch}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lbl{font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+button{font:500 13px var(--text);color:var(--ink)}
+.chip{background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:6px 11px;cursor:pointer}
+.chip[aria-pressed="true"],.chip[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.chip:focus-visible,.tog:focus-visible,.mini:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{border:0;border-radius:7px;padding:7px 8px;background:none;cursor:pointer;text-align:center}
+.seg button[aria-checked="true"]{background:var(--card2);box-shadow:0 1px 2px rgba(0,0,0,.12);font-weight:600}
+.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tog{display:flex;align-items:center;gap:8px;background:none;border:0;padding:2px 0;cursor:pointer;text-align:left}
+.tog i{width:30px;height:18px;border-radius:999px;background:var(--line);position:relative;flex:none;transition:background .15s}
+.tog i::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--card2);transition:transform .15s}
+.tog[aria-checked="true"] i{background:var(--accent)}.tog[aria-checked="true"] i::after{transform:translateX(12px)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mini{background:none;border:1px solid var(--line);border-radius:6px;padding:2px 8px;font:500 11px var(--mono);color:var(--muted);cursor:pointer}
+.more{display:flex;flex-direction:column;gap:10px}
+.note{margin:0;font-size:12px;color:var(--muted)}
+.stats{font:400 12px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+#readout{position:fixed;z-index:2;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));font:400 11px var(--mono);color:var(--muted);
+  background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-variant-numeric:tabular-nums}
+#hint{position:fixed;z-index:2;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));font-size:12px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 9px}
+#loading{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:var(--ground);font:500 13px var(--mono);color:var(--muted);letter-spacing:.04em}
+#loading[data-done="1"]{opacity:0;pointer-events:none;transition:opacity .5s}
+#err{position:fixed;z-index:6;left:50%;top:40%;transform:translateX(-50%);width:min(420px,calc(100vw - 32px));background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:16px;text-align:center}
+body.clean .card,body.clean #hint,body.clean #readout{display:none}
+@media (max-width:640px){.lede{display:none}h1{font-size:18px}#hint{display:none}.card{padding:12px;gap:8px}}
+@media (prefers-reduced-motion:reduce){.tog i,.tog i::after,#loading{transition:none}}
+</style>
+
+<div id="stage" aria-label="3D view of the floor"></div>
+<section class="card" aria-labelledby="floorH">
+  <div class="top"><div class="kick">Lighting test · not the live game</div><button class="mini" id="fold" type="button" aria-expanded="true" aria-controls="more">Hide</button></div>
+  <h1 id="floorH">Building 1 · Floor 1</h1>
+  <div id="more" class="more">
+    <p class="lede">The same sample floor, lit two ways. <b>Baked</b>: sun and sky through the windows, soft ceiling panels and every bounce, worked out once in Blender and stored in two images. <b>Realtime</b>: the game's Studio lights, shadow map and screen-space AO, worked out every frame.</p>
+    <div class="seg" role="radiogroup" aria-label="Lighting" id="modes">
+      <button type="button" role="radio" data-mode="baked" aria-checked="true">Baked in Blender</button>
+      <button type="button" role="radio" data-mode="realtime" aria-checked="false">Realtime (Studio)</button>
+    </div>
+    <div class="row" id="views" role="group" aria-label="Camera views"></div>
+    <button class="tog" type="button" role="switch" id="lightOnly" aria-checked="false"><i></i><span>Light only (plain white surfaces)</span></button>
+    <p class="note" id="modeNote"></p>
+    <div class="stats" id="stats"></div>
+  </div>
+</section>
+<div id="hint">Drag to orbit · scroll to zoom · right-drag to pan · B switches lighting</div>
+<div id="readout" aria-live="off"></div>
+<div id="loading">Loading the floor…</div>
+<div id="err" hidden></div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const $ = id => document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+const OUT = './out/';
+const fail = msg => { $('err').hidden = false; $('err').textContent = msg; $('loading').dataset.done = '1' };
+
+/* ---------- renderer, scene, camera: the game's Studio settings (game-1-core.js, game-4-ui.js) ---------- */
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }) } catch (e) { fail("This browser can't show 3D graphics (WebGL)."); throw e }
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = .72;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.info.autoReset = false;
+$('stage').appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#DDE4EA'); scene.fog = new THREE.Fog('#DDE4EA', 60, 190);
+const camera = new THREE.PerspectiveCamera(42, 1, .03, 400);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.maxPolarAngle = Math.PI * .495;
+{ const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(renderer), .04).texture; pm.dispose() }
+
+// the realtime rig: Studio's hemisphere, warm sun with a soft shadow map, cool fill (game-2-world.js lights())
+const hemi = new THREE.HemisphereLight(0xeef3fa, 0x9a8e80, .42);
+const sun = new THREE.DirectionalLight(0xfff0dc, 2.8); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0003; sun.shadow.normalBias = .018;
+const fill = new THREE.DirectionalLight(0xd6e4ff, .3); fill.position.set(-4, 6, 5);
+scene.add(hemi, sun, sun.target, fill);
+
+/* ---------- the game's procedural finishes (game-2c-hd.js), so both modes wear the same materials ---------- */
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (repeat) t.repeat.set(repeat[0], repeat[1]);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t;
+}
+let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 };
+const noiseInto = (g, w, h, base, amp, n, sizeMax) => { g.fillStyle = base; g.fillRect(0, 0, w, h); for (let i = 0; i < n; i++) { const v = (rnd() - .5) * amp, a = Math.abs(v); g.fillStyle = v > 0 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`; const s = 1 + rnd() * sizeMax; g.fillRect(rnd() * w, rnd() * h, s, s) } };
+// the floor's UVs are in meters, so a repeat of 1/3 is one texture every 3 m (the game: repeat w/3 on a 0..1 plane)
+const concreteTex = canvasTex(512, 512, (g, W, H) => {
+  noiseInto(g, W, H, '#CFCBC4', .05, 9000, 2);
+  for (let i = 0; i < 70; i++) { const r = 30 + rnd() * 90, x = rnd() * W, y = rnd() * H, gr = g.createRadialGradient(x, y, 0, x, y, r); const dark = rnd() < .5; gr.addColorStop(0, dark ? 'rgba(80,72,60,.06)' : 'rgba(255,255,255,.07)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r) }
+  g.fillStyle = 'rgba(60,55,50,.18)'; g.fillRect(0, 0, W, 1.5); g.fillRect(0, 0, 1.5, H);
+}, [1 / 3, 1 / 3]);
+const carpetTex = canvasTex(256, 256, (g, W, H) => { noiseInto(g, W, H, '#FFFFFF', .09, 26000, 1.4); for (let y = 0; y < H; y += 4) { g.fillStyle = 'rgba(0,0,0,.015)'; g.fillRect(0, y, W, 1) } }, [1 / 1.5, 1 / 1.5]);
+const terrazzoTex = canvasTex(512, 512, (g, W, H) => { g.fillStyle = '#DCD8D1'; g.fillRect(0, 0, W, H); const cols = ['#B9B4AC', '#8D8A86', '#F3F1EC', '#A9A49C']; for (let i = 0; i < 5200; i++) { g.fillStyle = rnd() < .03 ? '#B87333' : cols[Math.floor(rnd() * cols.length)]; const r = 1 + rnd() * 2.6; g.beginPath(); g.ellipse(rnd() * W, rnd() * H, r, r * (.6 + rnd() * .5), rnd() * 3, 0, 7); g.fill() } }, [1 / 3, 1 / 3]);
+const woodTex = canvasTex(512, 512, (g, W, H) => {
+  g.fillStyle = '#A88A6C'; g.fillRect(0, 0, W, H); const ph = H / 8;
+  for (let r = 0; r < 8; r++) { const off = rnd() * W; g.fillStyle = `hsl(${30 + rnd() * 5},${22 + rnd() * 8}%,${50 + rnd() * 9}%)`; g.fillRect(0, r * ph, W, ph - 2); for (let k = 0; k < 40; k++) { g.strokeStyle = `rgba(70,40,15,${.05 + rnd() * .07})`; g.beginPath(); const y = r * ph + rnd() * ph; g.moveTo(0, y); g.bezierCurveTo(W * .3, y + (rnd() - .5) * 6, W * .7, y + (rnd() - .5) * 6, W, y); g.stroke() } g.fillStyle = 'rgba(40,25,10,.35)'; g.fillRect((off) % W, r * ph, 2, ph) }
+}, [1 / 4, 1 / 4]);
+const tileTex = canvasTex(256, 256, (g, W, H) => { g.fillStyle = '#ECEAE5'; g.fillRect(0, 0, W, H); const n = 4, s = W / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { g.fillStyle = `rgba(0,0,0,${rnd() * .035})`; g.fillRect(i * s + 2, j * s + 2, s - 4, s - 4) } g.strokeStyle = 'rgba(120,115,105,.55)'; g.lineWidth = 2; for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * s, 0); g.lineTo(i * s, H); g.stroke(); g.beginPath(); g.moveTo(0, i * s); g.lineTo(W, i * s); g.stroke() } }, [1 / 1.2, 1 / 1.2]);
+const RADIAL = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c) })();
+
+// Studio's materials by name: [color, roughness, metalness, envMapIntensity] (game-2c-hd.js M, game-1-core.js PBR)
+const MDEF = {
+  wallWhite: ['#E9E6E0', .92, 0], spandrel: ['#D9D6D0', .8, 0], core: ['#D8D4CC', .85, 0], felt: ['#AEB4AC', .97, 0], team: ['#FFFFFF', .97, 0],
+  birch: ['#D9C6A5', .42, 0, .44], laminate: ['#E9E6DF', .45, 0], white: ['#E8E6E0', .55, 0], offwhite: ['#E6E3DC', .6, 0], steel: ['#AEB3B8', .28, .95],
+  darkMetal: ['#2A2D31', .45, .6], rackFace: ['#16181B', .5, .4], oak: ['#D8C3A8', .5, 0], sofa: ['#5A6470', .9, 0], fridge: ['#D5D8DB', .3, .2],
+  counterTop: ['#2B3833', .3, 0, .6], cabinet: ['#E9E6DF', .45, 0], baseboard: ['#5F6266', .6, 0], alu: ['#B9BEC4', .3, .9], aluDark: ['#43474D', .35, .7],
+  graphite: ['#3A3E44', .45, .6], monitor: ['#1C1E21', .4, .3], pot: ['#E6E3DC', .6, 0], plant: ['#3D7B47', .7, 0],
+};
+
+/* ---------- baked light in three.js r165 ----------
+   static surfaces: material.lightMap on uv1 (TEXCOORD_1). In baked mode the scene lights are switched off and the
+   environment map keeps only its reflections (its diffuse part would count the light twice).
+   everything not in the lightmaps (chairs, legs, mullions, monitors): "probe" materials read the floor lightmap under
+   them (blurred, pushed out along the normal), the cheapest possible stand-in for light probes. */
+const U = { uBaked: { value: 1 }, uProbe: { value: null }, uProbeXf: { value: new THREE.Vector4() }, uProbeK: { value: 1 } };
+const MAPS = THREE.ShaderChunk.lights_fragment_maps, IBL = 'iblIrradiance += getIBLIrradiance( geometryNormal );';
+if (!MAPS.includes(IBL)) console.warn('three.js lighting chunk changed: the baked-light patch does not apply');
+const MAPS_STATIC = MAPS.replace(IBL, 'iblIrradiance += getIBLIrradiance( geometryNormal ) * ( 1.0 - uBaked );');
+const MAPS_PROBE = `#if defined( RE_IndirectDiffuse )
+  { vec2 puv = ( vProbeXZ + vProbeN.xz * .35 - uProbeXf.xy ) / uProbeXf.zw;
+    irradiance += uBaked * uProbeK * textureLod( uProbe, puv, 4.0 ).rgb * mix( .5, 1.0, vProbeN.y * .5 + .5 ); }
+#endif
+` + MAPS_STATIC;
+function patchStatic(m) {
+  m.onBeforeCompile = sh => { sh.uniforms.uBaked = U.uBaked; sh.fragmentShader = 'uniform float uBaked;\n' + sh.fragmentShader.replace('#include <lights_fragment_maps>', MAPS_STATIC) };
+  m.customProgramCacheKey = () => 'bakedStatic'; return m;
+}
+function patchProbe(m) {
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'varying vec2 vProbeXZ;\nvarying vec3 vProbeN;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  { vec4 pw = vec4( transformed, 1.0 ); vec3 pn = objectNormal;
+  #ifdef USE_INSTANCING
+    pw = instanceMatrix * pw; pn = mat3( instanceMatrix ) * pn;
+  #endif
+    pw = modelMatrix * pw; vProbeXZ = pw.xz; vProbeN = normalize( mat3( modelMatrix ) * pn ); }`);
+    sh.fragmentShader = 'uniform float uBaked;\nuniform sampler2D uProbe;\nuniform vec4 uProbeXf;\nuniform float uProbeK;\nvarying vec2 vProbeXZ;\nvarying vec3 vProbeN;\n'
+      + sh.fragmentShader.replace('#include <lights_fragment_maps>', MAPS_PROBE);
+  };
+  m.customProgramCacheKey = () => 'bakedProbe'; return m;
+}
+const STATIC = [], ALLMATS = [];
+const std = (def, extra = {}) => { const [c, r, mt, e] = def; const m = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: r, metalness: mt, envMapIntensity: e ?? .4 }, extra)); ALLMATS.push(m); return m };
+const cloneTex = (t, rx, ry) => { const c = t.clone(); if (rx) c.repeat.set(rx, ry); c.needsUpdate = true; return c };
+
+/* ---------- views ---------- */
+const VIEWS = [
+  ['Overview', [10.4, 33.4, 22.5], [0, 0, 1]],
+  ['Window desks', [7.5, 7.2, 9.5], [16.5, 0, -1]],
+  ['Morning sun', [12.8, 2.3, -4.6], [19.6, 0, -12.6]],
+  ['North windows', [-11.6, 2.4, -10.3], [-16.8, 0, -14.4]],
+  ['Car eye', [11.6, .28, 14], [11.6, .35, 2]],
+  ['Lobby', [-9.5, 6.5, 16.5], [-16.5, 0, 9]],
+  ['Meeting rooms', [-1, 7.5, 18], [-4, 0, 9.5]],
+];
+
+let mode = Q.get('mode') === 'realtime' ? 'realtime' : 'baked', post = Q.get('post') !== '0', lightOnly = false, bake, layout;
+let composer, gtao, bloom, blobs, chairMeshes = [];
+
+async function load() {
+  [bake, layout] = await Promise.all([fetch(OUT + 'bake.json').then(r => r.json()), fetch(OUT + 'layout-B1-1.json').then(r => r.json())]);
+  const ext = Q.get('img') || 'webp', tl = new THREE.TextureLoader();
+  const [lmFloor, lmAtlas] = await Promise.all(['lm-floor', 'lm-atlas'].map(n => tl.loadAsync(`${OUT}${n}.${ext}`)));
+  for (const t of [lmFloor, lmAtlas]) { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.channel = 1; t.needsUpdate = true }
+  lmAtlas.generateMipmaps = false; lmAtlas.minFilter = THREE.LinearFilter;   // mip levels would mix neighbouring rectangles
+  const K = bake.K * Math.PI;   // stored value = light / K, and three.js wants irradiance (Blender's diffuse light pass x pi)
+  U.uProbe.value = lmFloor; U.uProbeK.value = K; U.uProbeXf.value.set(bake.floor.x0, bake.floor.z0, bake.floor.w, bake.floor.d);
+  const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/libs/draco/gltf/');
+  const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(OUT + (Q.get('glb') || 'floor-draco.glb'));
+  const root = gltf.scene, mats = new Map();
+  const glass = std(['#CFE3EC', .04, 0, 1.6], { transparent: true, opacity: .16, depthWrite: false });
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    let top = o; while (top.parent && top.parent !== root) top = top.parent;
+    const grp = top.name, name = o.material.name; let m;
+    if (grp === 'glass') { o.material = glass; return }
+    if (grp.startsWith('floor_')) {
+      const kind = grp === 'floor_ground' ? 'ground' : grp.split('_')[3], idx = +grp.split('_')[2];
+      const a = layout.areas[idx] || {}, team = a.team;
+      m = kind === 'ground' ? std(['#E9E3D9', .55, 0, .3], { map: concreteTex })
+        : kind === 'lobby' ? std(['#FFFFFF', .35, 0, .7], { map: terrazzoTex })
+        : kind === 'tile' ? std(['#FFFFFF', .45, 0, .5], { map: tileTex })
+        : kind === 'wood' ? std(['#E2D8CC', .5, 0, .6], { map: woodTex })
+        : kind === 'esd' ? std(['#6F8597', .55, 0, .25], { map: carpetTex })
+        : std([team ? '#' + new THREE.Color('#A29E97').lerp(new THREE.Color(team), .32).getHexString() : '#A29E97', .97, 0, .25], { map: carpetTex });
+      patchStatic(m); STATIC.push({ m, lm: lmFloor, k: K }); o.material = m;
+    } else if (grp === 'atlas') {
+      const key = 'a:' + name;
+      if (!mats.has(key)) { m = patchStatic(std(MDEF[name] || ['#DDDDDD', .7, 0], { vertexColors: true, map: name === 'oak' ? cloneTex(woodTex, 1, 1) : null })); STATIC.push({ m, lm: lmAtlas, k: K }); mats.set(key, m) }
+      o.material = mats.get(key);
+    } else {
+      const key = 'd:' + name;
+      if (!mats.has(key)) mats.set(key, patchProbe(std(MDEF[name] || ['#DDDDDD', .7, 0], { vertexColors: true })));
+      o.material = mats.get(key);
+    }
+    o.castShadow = grp !== 'glass' && !grp.startsWith('floor_'); o.receiveShadow = true;
+  });
+  scene.add(root);
+  buildChairs();
+  const sizes = { glb: (await (await fetch(OUT + (Q.get('glb') || 'floor-draco.glb'), { method: 'HEAD' })).headers.get('content-length')) | 0 };
+  for (const n of ['lm-floor', 'lm-atlas']) sizes[n] = (await fetch(`${OUT}${n}.${ext}`, { method: 'HEAD' })).headers.get('content-length') | 0;
+  return sizes;
+}
+
+/* ---------- chairs: the pushable, moving things; never baked, lit by the floor lightmap below them ---------- */
+function buildChairs() {
+  const list = layout.chairs, n = list.length, geo = (g, y) => { g.translate(0, y, 0); return g };
+  const fabric = patchProbe(std(['#FFFFFF', .93, 0, .35])), metal = patchProbe(std(['#3A3E44', .4, .6]));
+  const parts = [
+    [geo(new THREE.CylinderGeometry(.29, .29, .025, 20), .02), metal, false],
+    [geo(new THREE.CylinderGeometry(.025, .025, .4, 10), .24), metal, false],
+    [geo(new THREE.BoxGeometry(.48, .08, .48), .47), fabric, true],
+    [(() => { const g = new THREE.BoxGeometry(.46, .46, .06); g.translate(0, .78, .23); return g })(), fabric, true, true],
+  ];
+  const M4 = new THREE.Matrix4(), col = new THREE.Color();
+  for (const [g, mat, tint, back] of parts) {
+    const im = new THREE.InstancedMesh(g, mat, n); im.castShadow = im.receiveShadow = true;
+    list.forEach((c, i) => { M4.makeRotationY(c.a); M4.setPosition(c.x, 0, c.z); if (back && c.kind === 'stool') M4.makeScale(0, 0, 0); im.setMatrixAt(i, M4); if (tint) im.setColorAt(i, col.set(c.color)) });
+    scene.add(im); chairMeshes.push(im);
+  }
+  // soft contact shadows under the chairs for the modes without screen-space AO (the game's AO blobs, game-2-world.js)
+  const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
+  blobs = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: RADIAL, color: 0, transparent: true, opacity: .42, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), n);
+  list.forEach((c, i) => { M4.compose(new THREE.Vector3(c.x, .013, c.z), new THREE.Quaternion(), new THREE.Vector3(.85, 1, .85)); blobs.setMatrixAt(i, M4) });
+  blobs.renderOrder = 1; scene.add(blobs);
+}
+
+/* ---------- post: the game's High quality (MSAA 4, GTAO, bloom on emissives, output) ---------- */
+let aoScale = .75;
+function makePost() {
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera));
+  gtao = new GTAOPass(scene, camera, 1, 1);
+  gtao.updateGtaoMaterial({ radius: .5, distanceExponent: 1.6, thickness: 1.2, scale: 1, samples: 12 });
+  gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 8 });
+  { const gs = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => gs(Math.ceil(w * aoScale), Math.ceil(h * aoScale)) }
+  composer.addPass(gtao);
+  bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .3, .35, 1.5); composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+}
+
+/* ---------- modes ---------- */
+function applyMode() {
+  const baked = mode === 'baked';
+  U.uBaked.value = baked ? 1 : 0;
+  // baked mode meters its exposure on the interior, like a camera indoors: the lit floor's median comes out where
+  // Studio's sunlit floor sits (the bake keeps the true ratio between sun patches and the ceiling-lit room)
+  renderer.toneMappingExposure = baked && bake ? .72 * Math.min(1.6, Math.max(.6, .93 / bake.stats.interiorFloorMedian)) : .72;
+  hemi.visible = sun.visible = fill.visible = !baked;
+  renderer.shadowMap.enabled = !baked;
+  for (const s of STATIC) { s.m.lightMap = baked ? s.lm : null; s.m.lightMapIntensity = s.k }
+  for (const m of ALLMATS) m.needsUpdate = true;
+  if (gtao) gtao.enabled = !baked && post;
+  if (blobs) blobs.visible = baked || !post;
+  document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
+  $('modeNote').textContent = baked
+    ? 'No shadow map, no screen-space AO: the light is two images. Chairs and small parts take their light from the floor image under them.'
+    : 'Studio as the game draws it now: a sun with a 2048 shadow map, sky and room light, and GTAO.';
+}
+const saved = new Map();
+function applyLightOnly() {
+  for (const m of ALLMATS) {
+    if (lightOnly) { if (!saved.has(m)) saved.set(m, { c: m.color.clone(), map: m.map, vc: m.vertexColors }); m.color.set('#D8D8D8'); m.map = null; m.vertexColors = false }
+    else if (saved.has(m)) { const s = saved.get(m); m.color.copy(s.c); m.map = s.map; m.vertexColors = s.vc }
+    m.needsUpdate = true;
+  }
+  if (!lightOnly) saved.clear();
+  for (const im of chairMeshes) { if (lightOnly && im.instanceColor) { im.userData.ic = im.instanceColor; im.instanceColor = null } else if (!lightOnly && im.userData.ic) { im.instanceColor = im.userData.ic; im.userData.ic = null } }
+  $('lightOnly').setAttribute('aria-checked', String(lightOnly));
+}
+function setView(i) {
+  const [, p, t] = VIEWS[i]; camera.position.set(...p); controls.target.set(...t); controls.update();
+  document.querySelectorAll('#views .chip').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+}
+
+/* ---------- sun shadow follows the view, like the game (game-3-play.js) ---------- */
+const sunDir = new THREE.Vector3(.62, .72, -.34).normalize();
+let shadowHS = 0;
+function fitShadow() {
+  const dist = camera.position.distanceTo(controls.target), hs = dist < 3 ? 9 : dist < 10 ? 16 : dist < 24 ? 28 : 50;
+  const sc = sun.shadow.camera; if (hs !== shadowHS) { shadowHS = hs; sc.left = -hs; sc.right = hs; sc.top = hs; sc.bottom = -hs; sc.near = 1; sc.far = hs * 4 + 60; sc.updateProjectionMatrix() }
+  const st = 2 * hs / 2048, tx = Math.round(controls.target.x / st) * st, tz = Math.round(controls.target.z / st) * st, sd = hs * 1.6 + 30;
+  sun.target.position.set(tx, 0, tz); sun.position.set(tx + sunDir.x * sd, sunDir.y * sd, tz + sunDir.z * sd);
+}
+
+/* ---------- frame timing (the GPU timer when the browser offers it) ---------- */
+const gl = renderer.getContext(), TQ = gl.getExtension('EXT_disjoint_timer_query_webgl2'), qPend = [];
+let gpuMs = -1, fps = 0, acc = 0, frames = 0;
+function draw() { if (post) composer.render(); else renderer.render(scene, camera) }
+function gpuPoll() {
+  while (qPend.length && gl.getQueryParameter(qPend[0], gl.QUERY_RESULT_AVAILABLE)) {
+    const q = qPend.shift(); if (!gl.getParameter(TQ.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; gpuMs = gpuMs < 0 ? ms : gpuMs * .9 + ms * .1 } gl.deleteQuery(q);
+  }
+}
+let paused = false;
+const clock = new THREE.Clock();
+function frame() {
+  requestAnimationFrame(frame); if (paused) return;
+  const dt = clock.getDelta(); controls.update(); if (mode === 'realtime') fitShadow();
+  let q = null; if (TQ && qPend.length < 6) { q = gl.createQuery(); gl.beginQuery(TQ.TIME_ELAPSED_EXT, q) }
+  renderer.info.reset(); draw();   // info counts every pass of the frame (autoReset is off)
+  if (q) { gl.endQuery(TQ.TIME_ELAPSED_EXT); qPend.push(q) } if (TQ) gpuPoll();
+  acc += dt; frames++;
+  if (acc > .5) { fps = Math.round(frames / acc); acc = 0; frames = 0; const i = renderer.info.render; $('readout').textContent = `${mode === 'baked' ? 'Baked' : 'Realtime'} · ${fps} fps${gpuMs >= 0 ? ` · GPU ${gpuMs.toFixed(2)} ms` : ''} · ${i.calls} draws` }
+}
+function resize() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h) }
+}
+
+/* ---------- bench hooks (headless Edge on the real GPU: bench.mjs) ---------- */
+// measure(n): renders n frames back to back; GPU time from timer queries when available, and the wall time of the
+// whole batch ended by a 1-pixel read (which waits for the GPU), per frame
+async function measure(n = 120) {
+  paused = true; if (mode === 'realtime') fitShadow(); controls.update();
+  for (let i = 0; i < 10; i++) draw();   // warm up: shaders, shadow map
+  const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const qs = [], t0 = performance.now();
+  for (let i = 0; i < n; i++) { let q = null; if (TQ) { q = gl.createQuery(); gl.beginQuery(TQ.TIME_ELAPSED_EXT, q) } draw(); if (q) { gl.endQuery(TQ.TIME_ELAPSED_EXT); qs.push(q) } }
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const wall = (performance.now() - t0) / n, ms = [];
+  for (const q of qs) { for (let k = 0; k < 200 && !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE); k++) await new Promise(r => setTimeout(r, 5)); if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) ms.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(q) }
+  ms.sort((a, b) => a - b);
+  renderer.info.reset(); draw(); paused = false;   // every pass of one frame
+  const i = renderer.info.render;
+  return { gpuMedianMs: ms.length ? +ms[ms.length >> 1].toFixed(3) : null, gpuMeanMs: ms.length ? +(ms.reduce((a, b) => a + b, 0) / ms.length).toFixed(3) : null, wallMsPerFrame: +wall.toFixed(3), draws: i.calls, triangles: i.triangles, timer: !!TQ };
+}
+
+/* ---------- UI ---------- */
+VIEWS.forEach(([n], i) => { const b = document.createElement('button'); b.className = 'chip'; b.type = 'button'; b.textContent = n; b.setAttribute('aria-pressed', 'false'); b.onclick = () => setView(i); $('views').appendChild(b) });
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { mode = b.dataset.mode; applyMode() });
+$('modes').addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { mode = mode === 'baked' ? 'realtime' : 'baked'; applyMode(); document.querySelector(`#modes [data-mode="${mode}"]`).focus(); e.preventDefault() } });
+$('lightOnly').onclick = () => { lightOnly = !lightOnly; applyLightOnly() };
+$('fold').onclick = () => { const m = $('more'), open = m.hidden; m.hidden = !open; $('fold').textContent = open ? 'Hide' : 'Show'; $('fold').setAttribute('aria-expanded', String(open)) };
+addEventListener('keydown', e => { if ((e.key === 'b' || e.key === 'B') && !e.ctrlKey && !e.metaKey && !e.altKey) { mode = mode === 'baked' ? 'realtime' : 'baked'; applyMode() } });
+addEventListener('resize', resize);
+if (Q.has('clean')) document.body.classList.add('clean');
+
+try {
+  makePost(); resize();
+  const sizes = await load();
+  applyMode(); setView(+(Q.get('view') || 0)); resize();
+  const kb = v => (v / 1024).toFixed(0) + ' KB';
+  $('stats').textContent = `Download: model ${kb(sizes.glb)} · light ${kb(sizes['lm-floor'] + sizes['lm-atlas'])} (floor ${bake.floor.px.join('×')}, atlas ${bake.atlas.size}²) · bake ${bake.bakeSeconds ?? '–'} s, ${bake.samples} samples on the GPU`;
+  $('loading').dataset.done = '1';
+  frame();
+  window.__bl = { ready: true, sizes, bake, measure, setView: i => setView(i), views: VIEWS.map(v => v[0]),
+    setMode: m => { mode = m; applyMode() }, setPost: p => { post = !!p; applyMode() }, setLightOnly: v => { lightOnly = !!v; applyLightOnly() },
+    get mode() { return mode }, renderer, scene, camera, controls };
+} catch (e) { console.error(e); fail("The floor didn't load: " + (e && e.message || e)) }
+</script>
+</html>

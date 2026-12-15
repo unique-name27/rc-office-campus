@@ -9,3 +9,5 @@ test.html
 src/tests/ascii-all.txt
 # Blender preview renders (regenerate with the scripts in src/blender/)
 src/blender/out/
+
+.claude/worktrees/

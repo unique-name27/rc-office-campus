@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><script>
+// the browser pane is hidden, so rAF is paused: run frames on a timer, then load the test build in place
+window.requestAnimationFrame=cb=>setTimeout(()=>cb(performance.now()),120);window.cancelAnimationFrame=id=>clearTimeout(id);
+fetch("src/test.html").then(r=>r.text()).then(t=>{document.open();document.write(t);document.close()});
+</script>

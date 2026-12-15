@@ -1,0 +1,56 @@
+{
+ "key": "B1-1",
+ "source": "CAMPUS.demo(LAYOUT) public sample campus, floor B1-1 (no people)",
+ "H": 3,
+ "K": 3.7,
+ "sunDir": [
+  0.7742,
+  0.4695,
+  -0.4245
+ ],
+ "gameSunDir": [
+  0.62,
+  0.72,
+  -0.34
+ ],
+ "sun": 10.0,
+ "sky": 0.8,
+ "panelPower": 14.0,
+ "panels": 170,
+ "samples": 192,
+ "floor": {
+  "file": "lm-floor",
+  "x0": -24.0,
+  "z0": -18.115000000000002,
+  "w": 48.0,
+  "d": 36.230000000000004,
+  "px": [
+   2048,
+   1546
+  ]
+ },
+ "atlas": {
+  "file": "lm-atlas",
+  "size": 2048,
+  "pad": 3,
+  "pxPerM": 32.0,
+  "used": 0.941,
+  "capRect": [
+   289,
+   1856,
+   6,
+   6
+  ]
+ },
+ "glb": {
+  "plain": 1165508,
+  "draco": 115260
+ },
+ "bakeSeconds": 48.9,
+ "stats": {
+  "interiorFloorMedian": 0.6871389150619507,
+  "interiorFloorP10": 0.07828478515148163,
+  "interiorFloorP99": 2.2213850021362305,
+  "capValue": 2.1651124954223633
+ }
+}
